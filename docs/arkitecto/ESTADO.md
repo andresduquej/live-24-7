@@ -1,6 +1,6 @@
 # Estado
 
-Actualizado: 2026-10-09
+Actualizado: 2026-10-10
 
 | Área | Estado |
 |---|---|
@@ -30,3 +30,15 @@ Actualizado: 2026-10-09
 - Departamento y municipio como listas oficiales DANE/DIVIPOLA (datos.gov.co, 33 departamentos, 1.122 municipios); el servidor rechaza combinaciones inexistentes.
 - Límite de 5 envíos por IP cada 10 min (en memoria). Prueba: 5 respuestas normales y luego 429.
 - `npm test` 6/6 · `tsc` OK · `next build` OK · navegador 360 px: Antioquia → 125 municipios, pedido aceptado.
+
+## Credenciales (fuera del repo, ~/.config/live247/, permisos 600) — 2026-10-10
+
+| Servicio | Estado |
+|---|---|
+| Supabase (oahyvniyugkdqupuqdih, EE. UU. Virginia, Free) | ✅ publishable y secret responden 200 |
+| Mux | ⛔ 401: se guardó una Signing Key, no un Access Token |
+| Dropi | ⛔ 401 desde IP de casa (P-01) |
+
+## Base de datos
+
+- Esquema propuesto: supabase/migrations/20261010000001_init.sql (6 tablas, RLS sin políticas públicas). **No aplicado**; espera aprobación.

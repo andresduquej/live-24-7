@@ -1,0 +1,22 @@
+# Lecciones y preferencias
+
+Pendientes de guardar en Hindsight (banco arkitecto-1): `hindsight_retain` agotó el tiempo de espera (420 s) en 3 intentos el 2026-10-09 y 2026-10-10.
+
+## Preferencias de Andrés (tal como las expresó)
+
+- Quiere que lo guíen **paso a paso, con capturas**: dónde hacer clic y qué copiar en cada pantalla.
+- Prioriza la **seguridad del código de terceros**: antes de usar una librería, revisar que no tenga virus, troyanos ni código malicioso.
+- Quiere reutilizar código existente (GitHub) en lugar de empezar desde cero.
+- Cuando un dato ya estaba definido en los antecedentes, no se le vuelve a preguntar.
+- Prefiere que se continúe sin pedir confirmación en lo rutinario.
+
+## Lecciones (una ocurrencia = hipótesis)
+
+| # | Lección | Evidencia | Estado |
+|---|---|---|---|
+| L-01 | Cuando se guardan credenciales pegadas en terminal, limpiar escapes ANSI, validar formato y verificar contra la API **antes** de guardar, porque al pegar se colaron 13 secuencias de escape y se guardó una Signing Key en vez de un Access Token. | mux.env 2026-10-10 | Hipótesis |
+| L-02 | Cuando se leen archivos de secretos, parsearlos (Python), nunca `source`, porque `source` ejecutó una línea corrupta y el error mostró un fragmento del ID en la salida. | Sesión 2026-10-10 | Verificada |
+| L-03 | Cuando se recomienda una librería, consultar `npm view` (deprecated, mantenedores, fecha) antes de proponerla, porque se recomendó Vidstack y estaba deprecado. | npm 2026-10-09 | Verificada |
+| L-04 | Cuando se pregunta al usuario, revisar primero los antecedentes, porque se preguntó el final del video y ya estaba definido. | Corrección de Andrés | Verificada |
+| L-05 | Cuando se recomienda región de nube, medir latencia en vez de suponer cercanía geográfica. | Supabase Virginia: 10–65 ms desde el equipo | Hipótesis |
+| L-06 | Las tarifas en antecedentes pueden estar mal: verificarlas en la fuente oficial antes de calcular costos. | Cloudflare Stream "USD 50 base" era incorrecto | Verificada |
