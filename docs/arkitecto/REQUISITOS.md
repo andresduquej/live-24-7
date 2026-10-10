@@ -1,6 +1,6 @@
 # Requisitos del piloto (v1)
 
-Estado: borrador para aprobación de Andrés. Base: DECISIONES.md y docs/antecedentes/.
+Estado: aprobado por Andrés el 2026-10-09 (D-21). Base: DECISIONES.md y docs/antecedentes/.
 
 ## Recorrido del comprador (móvil)
 
@@ -9,7 +9,7 @@ Estado: borrador para aprobación de Andrés. Base: DECISIONES.md y docs/anteced
 3. Ve el producto y el botón de acción; los comentarios de la marca aparecen sincronizados con el **tiempo del reproductor** (respetan pausa, salto y reinicio), etiquetados como de la marca.
 4. Al terminar: aviso "El video terminó", botón **Repetir** y botón **Visitar tienda**.
 5. Visitar tienda abre la **landing del producto** del live.
-6. En la landing: **formulario** (nombre, WhatsApp, dirección/datos según la marca) y/o **botón de WhatsApp** con mensaje prellenado. Cada campaña activa una o ambas opciones.
+6. En la landing: **formulario** (D-17: nombres completos, teléfono, municipio, departamento, dirección, complemento, producto; correo opcional; pago contra entrega) y/o **botón de WhatsApp** con mensaje prellenado. Cada campaña activa una o ambas opciones.
 7. Al enviar el formulario recibe un código de solicitud y puede abrir WhatsApp con el resumen.
 
 ## Panel del operador (fundador)

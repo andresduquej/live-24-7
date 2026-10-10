@@ -20,3 +20,8 @@ Solo hechos confirmados por Andrés. Fecha: 2026-10-09 salvo indicación.
 | D-14 | En la landing: opción de formulario y opción de botón de WhatsApp. | Chat |
 | D-15 | Volumen: ~10 videos/mes por marca, ~20 min cada uno (≈600 min nuevos/mes). | Chat |
 | D-16 | Integración con Dropi queda en pausa; no bloquea el avance del resto. | Chat |
+| D-17 | Formulario común: nombres completos, teléfono, municipio, departamento, dirección, complemento y producto. Correo opcional. Pago contra entrega en el piloto; pasarelas de pago previstas como opción futura. | Cuestionario 2 |
+| D-18 | Videos se conservan 6 meses y luego se borran. | Cuestionario 2 |
+| D-19 | Rúbrica IA de 7 fases: gancho, demostración, oferta, objeciones, cierre, reenganche, cierre natural. | Cuestionario 2 |
+| D-20 | Dominio: subdominio de andresduquelabs.com (ej. live.andresduquelabs.com). | Cuestionario 2 |
+| D-21 | REQUISITOS.md aprobado como base para la arquitectura. | Cuestionario 2 |
