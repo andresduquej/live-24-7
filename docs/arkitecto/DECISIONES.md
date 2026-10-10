@@ -1,0 +1,22 @@
+# Decisiones
+
+Solo hechos confirmados por Andrés. Fecha: 2026-10-09 salvo indicación.
+
+| ID | Decisión | Fuente |
+|---|---|---|
+| D-01 | El proyecto empieza desde cero; piloto en Colombia con 3 marcas. | Dossier (confirmado 2026-10-03) |
+| D-02 | Hermes orquesta todo el proyecto; Orca queda fuera de ese rol. Hermes no es dependencia del producto. | Dossier |
+| D-03 | Construyen solo agentes de IA coordinados por Hermes; Andrés revisa. | Cuestionario |
+| D-04 | Sin fecha fija: se evalúa "cuando se pueda ver en funcionamiento". | Cuestionario |
+| D-05 | Tope de infraestructura: < USD 100/mes, sin contar pauta. | Cuestionario |
+| D-06 | Tráfico por pauta pagada: 1.000–5.000 visitas/mes entre las 3 marcas. | Cuestionario |
+| D-07 | Marcas: tienda de bebés (ticket ~99.900 COP, % de entregas editable), citas para vehículos, restaurante. | Cuestionario |
+| D-08 | Compromiso de las marcas: solo conversación verbal. | Cuestionario |
+| D-09 | Análisis IA de los videos incluido en la primera versión. | Cuestionario |
+| D-10 | Comentarios programados: de la marca, etiquetados como tales, con nombres personalizados. Sin contadores falsos. | Cuestionario |
+| D-11 | Piloto gratis para las marcas. | Cuestionario |
+| D-12 | Fin del video: aviso "El video terminó" + botón Repetir (logo de repetición) + botón Visitar tienda. | Chat |
+| D-13 | La tienda es una landing del producto vinculado al live, para las 3 marcas. | Chat |
+| D-14 | En la landing: opción de formulario y opción de botón de WhatsApp. | Chat |
+| D-15 | Volumen: ~10 videos/mes por marca, ~20 min cada uno (≈600 min nuevos/mes). | Chat |
+| D-16 | Integración con Dropi queda en pausa; no bloquea el avance del resto. | Chat |
