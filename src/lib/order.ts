@@ -1,0 +1,57 @@
+// Validación del formulario de pedido (D-17). Se usa en el navegador y en el servidor.
+
+export type OrderInput = {
+  nombres: string;
+  telefono: string;
+  departamento: string;
+  municipio: string;
+  direccion: string;
+  complemento: string;
+  producto: string;
+  correo: string;
+};
+
+export type OrderErrors = Partial<Record<keyof OrderInput, string>>;
+
+const LIMITS: Record<keyof OrderInput, number> = {
+  nombres: 120,
+  telefono: 20,
+  departamento: 60,
+  municipio: 80,
+  direccion: 160,
+  complemento: 120,
+  producto: 120,
+  correo: 120,
+};
+
+export function normalizeOrder(raw: Record<string, unknown>): OrderInput {
+  const s = (k: keyof OrderInput) =>
+    typeof raw[k] === "string" ? (raw[k] as string).trim().slice(0, LIMITS[k]) : "";
+  return {
+    nombres: s("nombres"),
+    telefono: s("telefono").replace(/[\s-]/g, ""),
+    departamento: s("departamento"),
+    municipio: s("municipio"),
+    direccion: s("direccion"),
+    complemento: s("complemento"),
+    producto: s("producto"),
+    correo: s("correo"),
+  };
+}
+
+export function validateOrder(o: OrderInput): OrderErrors {
+  const e: OrderErrors = {};
+  if (o.nombres.length < 5 || !o.nombres.includes(" ")) e.nombres = "Escribe nombre y apellido";
+  // Celular colombiano: 10 dígitos que empiezan por 3, con o sin indicativo 57.
+  if (!/^(\+?57)?3\d{9}$/.test(o.telefono)) e.telefono = "Celular de 10 dígitos (ej. 3001234567)";
+  if (o.departamento.length < 3) e.departamento = "Indica el departamento";
+  if (o.municipio.length < 3) e.municipio = "Indica el municipio";
+  if (o.direccion.length < 6) e.direccion = "Indica la dirección";
+  if (!o.producto) e.producto = "Falta el producto";
+  if (o.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(o.correo)) e.correo = "Correo no válido";
+  return e;
+}
+
+export function whatsappLink(phone: string, text: string): string {
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+}

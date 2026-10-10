@@ -5,12 +5,19 @@ Actualizado: 2026-10-09
 | Área | Estado |
 |---|---|
 | Antecedentes | ✅ Recuperados en docs/antecedentes/ (12 archivos) |
-| Decisiones de negocio | ✅ 23 registradas (DECISIONES.md) |
+| Decisiones de negocio | ✅ 24 registradas (DECISIONES.md) |
 | Requisitos v1 | ✅ Aprobados (D-21) |
-| Video | 🔄 Precios comparados (VIDEO-OPCIONES.md); rendimiento sin medir |
+| Video | ✅ Mux + Mux Player (D-24); revisión de seguridad hecha; fluidez real sin medir |
 | Arquitectura / stack | ⏳ Por proponer |
 | Dropi | ⛔ En pausa: 401 Access denied (P-01) |
-| Código | ❌ No iniciado |
+| Código | 🔄 Prototipo 1: reproductor + comentarios + fin + tienda + formulario. Pedidos NO se guardan |
+
+## Prototipo 1 — verificado 2026-10-09
+
+- `npm test`: 4/4 · `tsc`: sin errores · `next build`: OK · `npm audit`: 0 vulnerabilidades · firmas: 47/47.
+- Navegador móvil emulado (390 px): video arranca silenciado; comentarios siguen el reloj del reproductor (salto a 3 s → 1 comentario); al terminar aparece aviso + Repetir + Visitar tienda; Repetir vuelve a reproducir; formulario rechaza datos inválidos y acepta válidos; enlace de WhatsApp con resumen.
+- Sin desborde horizontal a 320 y 360 px.
+- Video de prueba: stream público de Mux (horizontal), no un live real. Arranque observado ~3,3 s en red local de escritorio: NO es medición móvil.
 
 ## Hechos verificados
 

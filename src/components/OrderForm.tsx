@@ -1,0 +1,99 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { normalizeOrder, validateOrder, whatsappLink, type OrderErrors } from "@/lib/order";
+
+type Props = { slug: string; product: string; whatsapp: string; showForm: boolean; showWhatsapp: boolean };
+
+const FIELDS = [
+  { name: "nombres", label: "Nombres completos", autoComplete: "name" },
+  { name: "telefono", label: "Número de celular", autoComplete: "tel", inputMode: "tel" as const },
+  { name: "departamento", label: "Departamento", autoComplete: "address-level1" },
+  { name: "municipio", label: "Municipio", autoComplete: "address-level2" },
+  { name: "direccion", label: "Dirección", autoComplete: "street-address" },
+  { name: "complemento", label: "Complemento (apto, barrio…) — opcional", autoComplete: "address-line2" },
+  { name: "correo", label: "Correo electrónico — opcional", autoComplete: "email", inputMode: "email" as const },
+] as const;
+
+export default function OrderForm({ slug, product, whatsapp, showForm, showWhatsapp }: Props) {
+  const [errors, setErrors] = useState<OrderErrors>({});
+  const [code, setCode] = useState<string | null>(null);
+  const [stored, setStored] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const waGeneric = whatsappLink(whatsapp, `Hola, quiero información sobre: ${product}`);
+
+  async function submit(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const order = normalizeOrder({ ...Object.fromEntries(new FormData(ev.currentTarget)), producto: product });
+    const found = validateOrder(order);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setSending(true);
+    setFailure(null);
+    try {
+      const res = await fetch("/api/solicitudes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...order, slug }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrors(data.errors ?? {});
+        setFailure(data.message ?? "No se pudo enviar. Intenta de nuevo.");
+        return;
+      }
+      setStored(data.stored !== false);
+      setCode(data.code);
+    } catch {
+      setFailure("Sin conexión. Intenta de nuevo.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (code) {
+    return (
+      <section className="done">
+        <h2>¡Pedido recibido!</h2>
+        <p>Tu código es <strong>{code}</strong>. Pagas al recibir.</p>
+        {!stored && <p className="err">Prototipo: este pedido no se guardó.</p>}
+        {showWhatsapp && (
+          <a className="cta wa" href={whatsappLink(whatsapp, `Hola, hice el pedido ${code} de ${product}.`)}>
+            Confirmar por WhatsApp
+          </a>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      {showForm && (
+        <form onSubmit={submit} noValidate className="form">
+          <h2>Pide con pago contra entrega</h2>
+          {FIELDS.map((f) => (
+            <label key={f.name}>
+              {f.label}
+              <input
+                name={f.name}
+                autoComplete={f.autoComplete}
+                inputMode={"inputMode" in f ? f.inputMode : undefined}
+                aria-invalid={Boolean(errors[f.name])}
+              />
+              {errors[f.name] && <span className="err">{errors[f.name]}</span>}
+            </label>
+          ))}
+          <p className="method">Pago: <strong>contra entrega</strong></p>
+          {failure && <p className="err">{failure}</p>}
+          <button type="submit" className="cta" disabled={sending}>
+            {sending ? "Enviando…" : "Confirmar pedido"}
+          </button>
+        </form>
+      )}
+      {showWhatsapp && (
+        <a className="cta wa" href={waGeneric}>Escribir por WhatsApp</a>
+      )}
+    </section>
+  );
+}
