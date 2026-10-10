@@ -19,7 +19,7 @@ No existe un repositorio abierto que haga Live 24-7 completo con licencia reutil
 
 | Pieza | Repositorio | Licencia | Para qué |
 |---|---|---|---|
-| Reproductor | vidstack/player ★3.688, activo | MIT | Reproductor HLS ligero, eventos de tiempo para comentarios |
+| Reproductor | vidstack/player ★3.688 | MIT | ⛔ Deprecado (solo seguridad hasta 2028). Ver SEGURIDAD-REPRODUCTOR.md |
 | Reproductor Mux | muxinc/elements ★364, activo | MIT | Si se elige Mux; incluye analítica de reproducción |
 | Comercio | medusajs/medusa ★36.682 | revisar | Descartado para el piloto: excesivo para una landing de un producto |
 
