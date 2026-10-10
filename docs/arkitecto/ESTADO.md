@@ -5,9 +5,10 @@ Actualizado: 2026-10-09
 | Área | Estado |
 |---|---|
 | Antecedentes | ✅ Recuperados en docs/antecedentes/ (12 archivos) |
-| Decisiones de negocio | ✅ 21 registradas (DECISIONES.md) |
+| Decisiones de negocio | ✅ 23 registradas (DECISIONES.md) |
 | Requisitos v1 | ✅ Aprobados (D-21) |
-| Arquitectura / stack | ⏳ Por proponer dentro de USD 100/mes |
+| Video | 🔄 Precios comparados (VIDEO-OPCIONES.md); rendimiento sin medir |
+| Arquitectura / stack | ⏳ Por proponer |
 | Dropi | ⛔ En pausa: 401 Access denied (P-01) |
 | Código | ❌ No iniciado |
 

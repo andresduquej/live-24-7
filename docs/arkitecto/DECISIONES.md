@@ -25,3 +25,5 @@ Solo hechos confirmados por Andrés. Fecha: 2026-10-09 salvo indicación.
 | D-19 | Rúbrica IA de 7 fases: gancho, demostración, oferta, objeciones, cierre, reenganche, cierre natural. | Cuestionario 2 |
 | D-20 | Dominio: subdominio de andresduquelabs.com (ej. live.andresduquelabs.com). | Cuestionario 2 |
 | D-21 | REQUISITOS.md aprobado como base para la arquitectura. | Cuestionario 2 |
+| D-22 | El almacenamiento de video se cobra a la marca con margen (ej.: costo 5 → cobro 20; costo 20 → cobro 60). No limita el diseño. | Chat |
+| D-23 | Prioridad técnica: almacenamiento y reproducción "exageradamente optimizados", más fluidos que YouTube. | Chat |
