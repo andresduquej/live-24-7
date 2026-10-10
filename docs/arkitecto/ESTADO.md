@@ -24,3 +24,9 @@ Actualizado: 2026-10-09
 - API de integraciones de Dropi documenta: cotizar envío, listar transportadoras, crear/consultar órdenes, productos, bodegas (consultado 2026-10-09).
 - Cloudflare Stream: USD 5/mes por cada 1.000 min almacenados + USD 1 por cada 1.000 min entregados (consultado 2026-10-09). El dossier tenía "USD 50 de base": desactualizado.
 - Token Dropi guardado fuera del repo en ~/.config/live247/dropi.env (permisos 600).
+
+## Prototipo 1.1 — verificado 2026-10-10
+
+- Departamento y municipio como listas oficiales DANE/DIVIPOLA (datos.gov.co, 33 departamentos, 1.122 municipios); el servidor rechaza combinaciones inexistentes.
+- Límite de 5 envíos por IP cada 10 min (en memoria). Prueba: 5 respuestas normales y luego 429.
+- `npm test` 6/6 · `tsc` OK · `next build` OK · navegador 360 px: Antioquia → 125 municipios, pedido aceptado.

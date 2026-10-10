@@ -1,15 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { normalizeOrder, validateOrder, whatsappLink, type OrderErrors } from "@/lib/order";
+import { DIVIPOLA, normalizeOrder, validateOrder, whatsappLink, type OrderErrors } from "@/lib/order";
 
 type Props = { slug: string; product: string; whatsapp: string; showForm: boolean; showWhatsapp: boolean };
 
 const FIELDS = [
   { name: "nombres", label: "Nombres completos", autoComplete: "name" },
   { name: "telefono", label: "Número de celular", autoComplete: "tel", inputMode: "tel" as const },
-  { name: "departamento", label: "Departamento", autoComplete: "address-level1" },
-  { name: "municipio", label: "Municipio", autoComplete: "address-level2" },
   { name: "direccion", label: "Dirección", autoComplete: "street-address" },
   { name: "complemento", label: "Complemento (apto, barrio…) — opcional", autoComplete: "address-line2" },
   { name: "correo", label: "Correo electrónico — opcional", autoComplete: "email", inputMode: "email" as const },
@@ -21,6 +19,7 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
   const [stored, setStored] = useState(true);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [dpto, setDpto] = useState("");
   const waGeneric = whatsappLink(whatsapp, `Hola, quiero información sobre: ${product}`);
 
   async function submit(ev: FormEvent<HTMLFormElement>) {
@@ -52,6 +51,20 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
     }
   }
 
+  function field(f: (typeof FIELDS)[number]) {
+    return (<label key={f.name}>
+              {f.label}
+              <input
+                name={f.name}
+                autoComplete={f.autoComplete}
+                inputMode={"inputMode" in f ? f.inputMode : undefined}
+                aria-invalid={Boolean(errors[f.name])}
+              />
+              {errors[f.name] && <span className="err">{errors[f.name]}</span>}
+            </label>
+    );
+  }
+
   if (code) {
     return (
       <section className="done">
@@ -72,18 +85,24 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
       {showForm && (
         <form onSubmit={submit} noValidate className="form">
           <h2>Pide con pago contra entrega</h2>
-          {FIELDS.map((f) => (
-            <label key={f.name}>
-              {f.label}
-              <input
-                name={f.name}
-                autoComplete={f.autoComplete}
-                inputMode={"inputMode" in f ? f.inputMode : undefined}
-                aria-invalid={Boolean(errors[f.name])}
-              />
-              {errors[f.name] && <span className="err">{errors[f.name]}</span>}
-            </label>
-          ))}
+          {FIELDS.slice(0, 2).map((f) => field(f))}
+          <label>
+            Departamento
+            <select name="departamento" value={dpto} onChange={(e) => setDpto(e.target.value)} aria-invalid={Boolean(errors.departamento)}>
+              <option value="">Elige…</option>
+              {Object.keys(DIVIPOLA).map((d) => <option key={d}>{d}</option>)}
+            </select>
+            {errors.departamento && <span className="err">{errors.departamento}</span>}
+          </label>
+          <label>
+            Municipio
+            <select name="municipio" key={dpto} disabled={!dpto} aria-invalid={Boolean(errors.municipio)}>
+              <option value="">{dpto ? "Elige…" : "Primero el departamento"}</option>
+              {(DIVIPOLA[dpto] ?? []).map((m) => <option key={m}>{m}</option>)}
+            </select>
+            {errors.municipio && <span className="err">{errors.municipio}</span>}
+          </label>
+          {FIELDS.slice(2).map((f) => field(f))}
           <p className="method">Pago: <strong>contra entrega</strong></p>
           {failure && <p className="err">{failure}</p>}
           <button type="submit" className="cta" disabled={sending}>

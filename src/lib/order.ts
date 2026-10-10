@@ -1,4 +1,8 @@
 // Validación del formulario de pedido (D-17). Se usa en el navegador y en el servidor.
+import divipola from "../data/divipola.json" with { type: "json" };
+
+/** Departamentos y municipios oficiales (DANE, DIVIPOLA vía datos.gov.co). */
+export const DIVIPOLA = divipola as Record<string, string[]>;
 
 export type OrderInput = {
   nombres: string;
@@ -44,8 +48,9 @@ export function validateOrder(o: OrderInput): OrderErrors {
   if (o.nombres.length < 5 || !o.nombres.includes(" ")) e.nombres = "Escribe nombre y apellido";
   // Celular colombiano: 10 dígitos que empiezan por 3, con o sin indicativo 57.
   if (!/^(\+?57)?3\d{9}$/.test(o.telefono)) e.telefono = "Celular de 10 dígitos (ej. 3001234567)";
-  if (o.departamento.length < 3) e.departamento = "Indica el departamento";
-  if (o.municipio.length < 3) e.municipio = "Indica el municipio";
+  const municipios = DIVIPOLA[o.departamento];
+  if (!municipios) e.departamento = "Elige el departamento";
+  else if (!municipios.includes(o.municipio)) e.municipio = "Elige el municipio";
   if (o.direccion.length < 6) e.direccion = "Indica la dirección";
   if (!o.producto) e.producto = "Falta el producto";
   if (o.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(o.correo)) e.correo = "Correo no válido";

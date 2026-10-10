@@ -10,6 +10,5 @@
 | P-09 | Material real de las marcas (videos, productos, WhatsApp). | Prueba con datos reales | Andrés |
 | P-10 | andresduquelabs.com está en Hostinger (cabecera platform: hostinger). Confirmar plan contratado: si incluye VPS/Node puede reducir costo. | Stack (P-07) | Andrés |
 | P-11 | Prueba comparativa de video (Mux, Bunny, Cloudflare Stream vs YouTube) con cuentas de prueba. Ver VIDEO-OPCIONES.md. | Elección de proveedor de video | Arkitecto (requiere cuentas de Andrés) |
-| P-12 | Cuenta Mux y claves (fuera del repo) para subir un live real. | Medición de fluidez | Andrés |
-| P-13 | Guardar pedidos (Supabase), límite de envíos y anti-bots. | Uso con compradores reales | Arkitecto |
-| P-14 | Lista de departamentos y municipios de Colombia (hoy texto libre). | Calidad de direcciones | Arkitecto |
+| P-12 | Claves Mux: guardadas pero Mux responde 401 (parece Signing Key, no Access Token). Falta también un live real vertical. | Medición de fluidez | Andrés |
+| P-13 | Guardar pedidos (Supabase), anti-bots y límite de envíos persistente (hoy en memoria). | Uso con compradores reales | Arkitecto |

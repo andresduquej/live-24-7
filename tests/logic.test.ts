@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { visibleComments } from "../src/lib/campaigns.ts";
 import { normalizeOrder, validateOrder } from "../src/lib/order.ts";
+import { allow } from "../src/lib/rateLimit.ts";
 
 const comments = [
   { t: 2, name: "A", text: "uno" },
@@ -41,4 +42,16 @@ test("recorta textos largos y descarta tipos raros", () => {
   const o = normalizeOrder({ ...ok, direccion: "x".repeat(500), producto: 5 as unknown as string });
   assert.equal(o.direccion.length, 160);
   assert.equal(o.producto, "");
+});
+
+test("departamento y municipio deben existir en DIVIPOLA", () => {
+  assert.deepEqual(validateOrder(normalizeOrder({ ...ok, municipio: "Bogotá" })).municipio, "Elige el municipio");
+  assert.ok(validateOrder(normalizeOrder({ ...ok, departamento: "Narnia" })).departamento);
+});
+
+test("límite de envíos: 5 por ventana", () => {
+  const k = "ip-test", t = 1_000_000;
+  for (let i = 0; i < 5; i++) assert.equal(allow(k, 5, 60_000, t + i), true);
+  assert.equal(allow(k, 5, 60_000, t + 10), false);
+  assert.equal(allow(k, 5, 60_000, t + 61_000), true);
 });
