@@ -227,3 +227,15 @@ test("pack: pedido con paquete y variantes; la base rechaza totales incoherentes
   await assert.rejects(s.createOrder({ ...base, code: base.code + "X", requestId: randomUUID(), quantity: 3, items, discountCop: 0, totalCop: 1000 }));
   await assert.rejects(s.createOrder({ ...base, code: base.code + "Y", requestId: randomUUID(), quantity: 3, items: items.slice(0, 2), discountCop: 9000, totalCop: 60000 }));
 });
+
+test("A-009: la base rechaza variantes basura y descuentos fuera de paquete", opts, async () => {
+  const { execFileSync } = await import("node:child_process");
+  const sql = (q: string) => execFileSync("docker", ["exec", "-i", process.env.TEST_PG_CONTAINER ?? "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q, stdio: "pipe" }).toString().trim();
+  const ins = (cols: string) => `begin; insert into orders (request_id, code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, ${cols.split("|")[0]})
+    select gen_random_uuid(), 'LV-A9'||floor(random()*1e9)::text, c.id, c.brand_id, 'x', 23000, 'Ana Pérez', '3001234567', 'Antioquia', 'Medellín', 'Cra 1 # 2-3', ${cols.split("|")[1]} from campaigns c limit 1; rollback;`;
+  assert.throws(() => sql(ins(`quantity, items|3, '[1, "=HYPERLINK(1)", {}]'`)));
+  assert.throws(() => sql(ins(`quantity, items, discount_cop|3, '[]', 69000`)));       // total 0: nunca gratis
+  assert.throws(() => sql(ins(`quantity, discount_cop|1, 1000`)));                     // descuento sin paquete
+  assert.throws(() => sql(ins(`quantity, items|1, '[{"size":"SM","color":"Negro","x":1}]'`)));
+  sql(ins(`quantity, items, discount_cop|3, '[{"size":"SM","color":"Negro"},{"size":"","color":"Blanco"},{"size":"LXL","color":""}]', 9000`));
+});

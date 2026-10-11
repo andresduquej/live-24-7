@@ -21,16 +21,31 @@ end $$;
 revoke execute on function orders_fill_total() from public;
 drop trigger if exists orders_fill_total on orders;
 create trigger orders_fill_total before insert on orders for each row execute function orders_fill_total();
+-- Cada variante: objeto {size, color} de textos cortos, sin caracteres de control (A-009).
+create or replace function order_items_ok(p jsonb) returns boolean language sql immutable set search_path = public as $$
+  select jsonb_typeof(p) = 'array' and not exists (
+    select 1 from jsonb_array_elements(p) e
+     where jsonb_typeof(e) <> 'object'
+        or (select count(*) from jsonb_object_keys(e) k where k not in ('size','color')) > 0
+        or jsonb_typeof(e->'size') is distinct from 'string' or jsonb_typeof(e->'color') is distinct from 'string'
+        or length(e->>'size') > 20 or length(e->>'color') > 24
+        or (e->>'size') ~ '[[:cntrl:]]' or (e->>'color') ~ '[[:cntrl:]]'
+  );
+$$;
+revoke execute on function order_items_ok(jsonb) from public;
 alter table orders drop constraint if exists orders_pack_check;
 -- price_cop = precio unitario; total = unidades × precio − descuento.
 alter table orders add constraint orders_pack_check check (
   quantity between 1 and 20
   and discount_cop >= 0
+  and discount_cop < price_cop * quantity        -- nunca gratis ni con descuento mayor que el subtotal
+  and (discount_cop = 0 or quantity > 1)          -- solo los paquetes llevan descuento
   and total_cop > 0
   and total_cop = price_cop * quantity - discount_cop
   and jsonb_typeof(items) = 'array'
   and jsonb_array_length(items) in (0, quantity)
   and pg_column_size(items) < 4096
+  and order_items_ok(items)
 );
 
 create or replace function save_campaign(p jsonb) returns uuid

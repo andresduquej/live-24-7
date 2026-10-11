@@ -76,6 +76,7 @@ end $$;
 drop trigger if exists orders_fill_total on orders;
 drop function if exists orders_fill_total();
 alter table orders drop constraint if exists orders_pack_check;
+drop function if exists order_items_ok(jsonb);
 alter table orders drop column if exists total_cop;
 alter table orders drop column if exists discount_cop;
 alter table orders drop column if exists items;
