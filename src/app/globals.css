@@ -222,3 +222,29 @@ a{color:inherit}
 .hburst{position:absolute;z-index:3;pointer-events:none;color:#ff2d55;font-size:96px;line-height:0;margin:-48px 0 0 -48px;filter:drop-shadow(0 4px 12px rgba(255,45,85,.55));animation:hburst .9s ease-out forwards}
 @keyframes hburst{0%{opacity:0;transform:rotate(var(--r)) scale(.2)}15%{opacity:1;transform:rotate(var(--r)) scale(1.15)}30%{transform:rotate(var(--r)) scale(.95)}70%{opacity:1;transform:rotate(var(--r)) scale(1)}100%{opacity:0;transform:rotate(var(--r)) translateY(-90px) scale(1.2)}}
 @media (prefers-reduced-motion:reduce){.hf,.hburst,.roundbtn.like.pop{animation-duration:.01ms}}
+
+/* Autorización desde el chat (D-52) */
+.askcard{position:absolute;left:8px;right:8px;bottom:66px;z-index:5;display:flex;gap:10px;padding:12px;border-radius:16px;background:rgba(20,20,24,.92);backdrop-filter:blur(8px);color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:up .25s ease-out}
+.askcard .hostav{flex:none;width:32px;height:32px}
+.askbody{flex:1;min-width:0}
+.asktext{margin:0 0 4px;font-weight:700;font-size:15px}
+.askconsent{margin:0 0 10px;font-size:11.5px;line-height:1.35;color:#c9c9cf}
+.askbtns{display:flex;gap:8px}
+.askyes{flex:1;background:#25d366;color:#04230f;border:0;border-radius:999px;padding:10px 12px;font-weight:800;font-size:14px;cursor:pointer}
+.askno{background:transparent;color:#ddd;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:10px 14px;font-size:14px;cursor:pointer}
+/* Panel del chat (D-52) */
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.chipf{padding:6px 11px;border-radius:999px;border:1px solid #ddd;font-size:13px;text-decoration:none;color:inherit;background:#fff}
+.chipf.on{background:#111;color:#fff;border-color:#111}
+.chatlist{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+.chatlist li{border:1px solid #eee;border-radius:12px;padding:10px 12px;background:#fff}
+.chatlist li.hasphone{border-color:#bbf7d0}
+.chatlist .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chatlist time{margin-left:auto;font-size:12px;color:#888}
+.chatlist .msg{margin:6px 0 2px;font-size:15px}
+.chatlist .meta{margin:0;font-size:12px;color:#888}
+.chatlist mark{background:#fef08a;padding:0 2px;border-radius:3px}
+.intent{font-size:12px;padding:2px 8px;border-radius:999px;background:#f3f4f6}
+.intent.i-compra{background:#dcfce7;color:#166534}
+.intent.i-contacto{background:#dbeafe;color:#1e40af}
+.subbox{border-left:3px solid #e5e5e5;padding-left:12px;display:flex;flex-direction:column;gap:10px}

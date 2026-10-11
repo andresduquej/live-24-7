@@ -6,6 +6,11 @@ export async function register() {
     const [{ startStoreSync }, { getStore }] = await Promise.all([import("./server/storeSync"), import("./server/store")]);
     startStoreSync(getStore);
   }
+  // Seguimiento automático del chat (Botcake): corre siempre; sin Botcake marca «sin canal».
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const [{ startFollowupSync }, { getStore }] = await Promise.all([import("./server/followupSync"), import("./server/store")]);
+    startFollowupSync(getStore);
+  }
   if (process.env.NODE_ENV !== "production") return;
   // Prueba local (origen de bucle local) solo fuera de Vercel; se avisa siempre (A-004).
   // LOCAL_TEST_MODE=1: prueba en red privada (p. ej. Tailscale) sin https. Nunca aplica en Vercel.

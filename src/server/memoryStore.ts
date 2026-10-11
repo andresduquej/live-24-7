@@ -59,6 +59,11 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   const outbox = new Map<string, Out>();
   const brandKeys = new Map<string, string>();
   const nonces = new Set<string>();
+  type ChatM = import("./types.ts").NewChatMessage & { id: string; createdAt: string; leadId: string | null };
+  const chat: ChatM[] = [];
+  type Fup = { id: string; brandId: string; campaignId: string | null; whatsapp: string; refCode: string; intent: import("./types.ts").ChatIntent | null; createdAt: string;
+    state: string | null; nextAt: number; lock?: number; at?: string; error?: string | null; visit?: string; consent: string };
+  const fups: Fup[] = [];
   return {
     kind: "memory",
     events,
@@ -227,6 +232,72 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     setBrandStoreKey(brandId: string, key: string | null) {
       if (key) brandKeys.set(brandId, key);
       else brandKeys.delete(brandId);
+    },
+    // Chat y seguimiento (D-52): misma semántica que la base.
+    async createChatMessage(m) {
+      const id = randomUUID();
+      chat.unshift({ ...m, id, createdAt: new Date().toISOString(), leadId: null });
+      if (chat.length > 5000) chat.pop();
+      return id;
+    },
+    async getChatMessage(id) {
+      const m = chat.find((x) => x.id === id);
+      return m ? { ...m } : null;
+    },
+    async chatLeadUpsert(messageId, consent, refCode, intent, followupAt) {
+      const m = chat.find((x) => x.id === messageId);
+      if (!m?.phone) throw new Error("mensaje sin teléfono");
+      let f = fups.find((x) => x.brandId === m.brandId && x.whatsapp === m.phone);
+      if (!f) {
+        f = { id: randomUUID(), brandId: m.brandId, campaignId: m.campaignId, whatsapp: m.phone, refCode, intent, createdAt: new Date().toISOString(), state: null, nextAt: 0, consent };
+        fups.push(f);
+        await this.createLead({ requestId: randomUUID(), brandId: m.brandId, campaignId: m.campaignId, email: null, whatsapp: m.phone, consentText: consent });
+      }
+      f.intent = intent;
+      if (f.state !== "enviado" && f.state !== "compro") {
+        f.state = followupAt ? "pendiente" : null;
+        f.nextAt = followupAt?.getTime() ?? 0;
+      }
+      m.leadId = f.id;
+      return f.refCode;
+    },
+    async listChat(page, pageSize, filter) {
+      const list = chat.filter((m) => filter === "todos" || (filter === "telefono" ? m.phone : m.intent === filter));
+      return {
+        page, pageSize, total: list.length,
+        items: list.slice((page - 1) * pageSize, page * pageSize).map((m) => {
+          const f = fups.find((x) => x.id === m.leadId);
+          const d = drafts.find((x) => x.id === m.campaignId);
+          return {
+            ...m, campaign: d?.internalName ?? "", slug: d?.slug ?? "",
+            lead: f ? { refCode: f.refCode, followupState: f.state, followupAt: f.at ?? null, followupError: f.error ?? null, lastVisitAt: f.visit ?? null, orders: orders.filter((o) => o.refCode === f.refCode).length } : null,
+          };
+        }),
+      };
+    },
+    async claimFollowups(limit, leaseSeconds) {
+      const now = Date.now();
+      const due = fups.filter((f) => f.state === "pendiente" && f.nextAt <= now && (f.lock ?? 0) < now).slice(0, limit);
+      for (const f of due) f.lock = now + leaseSeconds * 1000;
+      return due.map(({ id, brandId, campaignId, whatsapp, refCode, intent, createdAt }) => ({ id, brandId, campaignId, whatsapp, refCode, intent, createdAt }));
+    },
+    async finishFollowup(leadId, state, error, nextAt) {
+      const f = fups.find((x) => x.id === leadId);
+      if (!f) return;
+      Object.assign(f, { state, error: error ?? null, lock: 0, ...(state === "enviado" ? { at: new Date().toISOString() } : {}), ...(nextAt ? { nextAt: nextAt.getTime() } : {}) });
+    },
+    async hasOrderSince(brandId, whatsapp, since) {
+      const tel = whatsapp.slice(-10);
+      return orders.some((o) => o.brandId === brandId && o.telefono.slice(-10) === tel && o.createdAt >= since);
+    },
+    async markRefVisit(refCode) {
+      const f = fups.find((x) => x.refCode === refCode);
+      if (f) f.visit = new Date().toISOString();
+      return Boolean(f);
+    },
+    async campaignSlugById(id) {
+      const d = drafts.find((x) => x.id === id);
+      return d ? { slug: d.slug, experience: normalizeExperience(d.experience), product: d.product.name, brand: d.brand.name, storeKey: brandKeys.get(d.brand.id!) ?? null } : null;
     },
     async createLead(l) {
       const same = (x: StoredLead) =>

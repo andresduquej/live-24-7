@@ -93,6 +93,16 @@ function useCountdown(seconds: number) {
   return left;
 }
 
+/** Enlace personal del seguimiento por el que llegó (D-52), si lo hay. */
+function storedRef(): string | undefined {
+  try {
+    const r = sessionStorage.getItem("lv_ref");
+    return r && /^[a-z0-9]{10}$/.test(r) ? r : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** La compra se cuenta una sola vez por pedido (aunque recarguen), con el total final. */
 export function firePurchase(d: ThanksData) {
   const key = `lv_purchase_${d.code}`;
@@ -234,7 +244,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
       const res = await fetch("/api/solicitudes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true }),
+        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true, ref: storedRef() }),
       });
       const data = await res.json();
       if (!res.ok) {

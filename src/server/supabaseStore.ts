@@ -16,6 +16,7 @@ import type {
   StoredOrder,
   StoreFields,
   OutboxRow,
+  ChatIntent,
 } from "./types.ts";
 
 type Fetch = typeof fetch;
@@ -171,6 +172,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         consent_store_version: o.consentStoreVersion ?? null,
         store_state: o.storeState ?? null,
         store_send_after: o.storeSendAfter ?? null,
+        ref_code: o.refCode ?? null,
       };
       // Idempotente: si request_id ya existe, no inserta nada (devuelve []).
       const res = await call("orders?on_conflict=request_id", {
@@ -320,6 +322,106 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async suppressSubject(brandId, orderCode, phone) {
       const res = await call("rpc/suppress_subject", { method: "POST", body: JSON.stringify({ p_brand: brandId, p_order_code: orderCode, p_phone: phone }) });
       return Number(await json<number>(res, "supresión"));
+    },
+    async createChatMessage(m) {
+      const res = await call("chat_messages", {
+        method: "POST", prefer: "return=representation",
+        body: JSON.stringify({
+          campaign_id: m.campaignId, brand_id: m.brandId, session_hash: m.sessionHash, viewer_name: m.viewerName, body: m.body,
+          phone: m.phone, email: m.email, intent: m.intent, at_second: m.atSecond,
+        }),
+      });
+      return String((await json<Row[]>(res, "chat"))[0].id);
+    },
+    async getChatMessage(id) {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+      const r = (await json<Row[]>(await call(`chat_messages?id=eq.${id}&limit=1`), "chat"))[0];
+      if (!r) return null;
+      return {
+        id: String(r.id), campaignId: String(r.campaign_id), brandId: String(r.brand_id), sessionHash: (r.session_hash as string) ?? null,
+        viewerName: String(r.viewer_name), body: String(r.body), phone: (r.phone as string) ?? null, email: (r.email as string) ?? null,
+        intent: r.intent as ChatIntent, atSecond: r.at_second == null ? null : Number(r.at_second),
+      };
+    },
+    async chatLeadUpsert(messageId, consent, refCode, intent, followupAt) {
+      const res = await call("rpc/chat_lead_upsert", {
+        method: "POST",
+        body: JSON.stringify({ p_message: messageId, p_consent: consent, p_ref: refCode, p_intent: intent, p_followup_at: followupAt?.toISOString() ?? null }),
+      });
+      return String(await json<string>(res, "autorizar"));
+    },
+    async listChat(page, pageSize, filter) {
+      const from = (page - 1) * pageSize;
+      const f = filter === "todos" ? "" : filter === "telefono" ? "&phone=not.is.null" : `&intent=eq.${filter}`;
+      const res = await call(
+        `chat_messages?select=*,campaigns(internal_name,slug),leads(ref_code,followup_state,followup_at,followup_error,last_visit_at)&order=created_at.desc,id.desc${f}`,
+        { prefer: "count=exact", headers: { range: `${from}-${from + pageSize - 1}`, "range-unit": "items" } },
+      );
+      const total = Number(res.headers.get("content-range")?.split("/")[1] ?? 0);
+      const rows = res.status === 416 ? [] : await json<Row[]>(res, "chat");
+      const refs = rows.map((r) => (r.leads as Row | null)?.ref_code).filter(Boolean) as string[];
+      const counts = new Map<string, number>();
+      if (refs.length) {
+        const os = await json<Row[]>(await call(`orders?select=ref_code&ref_code=in.(${refs.join(",")})&deleted_at=is.null`), "conversiones");
+        for (const o of os) counts.set(String(o.ref_code), (counts.get(String(o.ref_code)) ?? 0) + 1);
+      }
+      return {
+        page, pageSize, total,
+        items: rows.map((r) => {
+          const l = r.leads as Row | null, c = r.campaigns as Row;
+          return {
+            id: String(r.id), campaignId: String(r.campaign_id), brandId: String(r.brand_id), sessionHash: (r.session_hash as string) ?? null,
+            viewerName: String(r.viewer_name), body: String(r.body), phone: (r.phone as string) ?? null, email: (r.email as string) ?? null,
+            intent: r.intent as ChatIntent, atSecond: r.at_second == null ? null : Number(r.at_second), createdAt: String(r.created_at),
+            campaign: String(c?.internal_name ?? ""), slug: String(c?.slug ?? ""),
+            lead: l
+              ? {
+                  refCode: (l.ref_code as string) ?? null, followupState: (l.followup_state as string) ?? null, followupAt: (l.followup_at as string) ?? null,
+                  followupError: (l.followup_error as string) ?? null, lastVisitAt: (l.last_visit_at as string) ?? null,
+                  orders: l.ref_code ? counts.get(String(l.ref_code)) ?? 0 : 0,
+                }
+              : null,
+          };
+        }),
+      };
+    },
+    async claimFollowups(limit, leaseSeconds) {
+      const res = await call("rpc/followup_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds }) });
+      return (await json<Row[]>(res, "seguimiento")).map((r) => ({
+        id: String(r.id), brandId: String(r.brand_id), campaignId: (r.campaign_id as string) ?? null, whatsapp: String(r.whatsapp),
+        refCode: String(r.ref_code), intent: (r.intent as ChatIntent) ?? null, createdAt: String(r.created_at),
+      }));
+    },
+    async finishFollowup(leadId, state, error, nextAt) {
+      const res = await call(`leads?id=eq.${leadId}`, {
+        method: "PATCH", prefer: "return=minimal",
+        body: JSON.stringify({
+          followup_state: state, followup_error: error ?? null, followup_locked_until: null,
+          ...(state === "enviado" ? { followup_at: new Date().toISOString() } : {}),
+          ...(nextAt ? { followup_next_at: nextAt.toISOString() } : {}),
+        }),
+      });
+      if (!res.ok) throw new StoreError(`seguimiento: HTTP ${res.status}`);
+    },
+    async hasOrderSince(brandId, whatsapp, since) {
+      const tel = whatsapp.slice(-10);
+      const rows = await json<Row[]>(
+        await call(`orders?select=id&brand_id=eq.${brandId}&created_at=gte.${encodeURIComponent(since)}&telefono=in.(${tel},57${tel})&deleted_at=is.null&limit=1`),
+        "compras",
+      );
+      return rows.length > 0;
+    },
+    async markRefVisit(refCode) {
+      if (!/^[a-z0-9]{10}$/.test(refCode)) return false;
+      const res = await call(`leads?ref_code=eq.${refCode}`, { method: "PATCH", prefer: "return=representation", body: JSON.stringify({ last_visit_at: new Date().toISOString() }) });
+      return (await json<Row[]>(res, "visita")).length > 0;
+    },
+    async campaignSlugById(id) {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+      const r = (await json<Row[]>(await call(`campaigns?id=eq.${id}&select=slug,experience,products(name),brands(name,store_key)&limit=1`), "campaña"))[0];
+      if (!r) return null;
+      const b = r.brands as Row;
+      return { slug: String(r.slug), experience: normalizeExperience(r.experience), product: String((r.products as Row).name), brand: String(b.name), storeKey: b.store_key ? String(b.store_key) : null };
     },
     async createLead(l) {
       const res = await call("leads?on_conflict=request_id", {

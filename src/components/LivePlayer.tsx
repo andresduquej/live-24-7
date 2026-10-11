@@ -239,6 +239,8 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     return () => clearTimeout(t);
   }, [au.enabled, au.min, au.max]);
 
+  // El mensaje se guarda para el panel (D-52). Si dejó su WhatsApp, se le pide autorización para escribirle.
+  const [ask, setAsk] = useState<null | { token: string; text: string; consent: string; busy?: boolean }>(null);
   function sendChat(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     const input = ev.currentTarget.elements.namedItem("msg") as HTMLInputElement;
@@ -246,7 +248,37 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     if (!text || !visitor) return;
     push({ id: uid(), kind: "me", name: visitor.name, text });
     input.value = "";
+    input.blur();
+    void fetch("/api/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug, text, name: visitor.name, atSecond: Math.floor(time) }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.ask && setAsk(d.ask))
+      .catch(() => {});
   }
+  async function answerAsk(yes: boolean) {
+    if (!ask) return;
+    if (!yes) return setAsk(null);
+    setAsk({ ...ask, busy: true });
+    const ok = await fetch("/api/chat/autorizar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: ask.token }) })
+      .then((r) => r.ok)
+      .catch(() => false);
+    setAsk(null);
+    if (ok && exp.followUp.reply && visitor)
+      push({ id: uid(), kind: "brand", name: exp.hostName || campaign.brand, text: exp.followUp.reply.replaceAll("{usuario}", visitor.name) });
+  }
+
+  // Llegó por el enlace personal del seguimiento (?r=…): se marca la visita y el pedido lo lleva (conversión).
+  useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get("r");
+    if (!r || !/^[a-z0-9]{10}$/.test(r)) return;
+    try {
+      sessionStorage.setItem("lv_ref", r);
+    } catch {}
+    void fetch("/api/seguimiento/visita", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ r }) }).catch(() => {});
+  }, []);
 
   // ── Botón principal y pantalla final (D-34) ────────────────────────────
   const waHref = whatsappLink(campaign.whatsapp, `Hola, vi el live y quiero: ${campaign.product.name}`);
@@ -329,6 +361,22 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
               </li>
             ))}
           </ul>
+        )}
+
+        {!ended && ask && (
+          <div className="askcard" role="dialog" aria-label="Autorización para escribirte por WhatsApp">
+            <span className="hostav" aria-hidden="true">{campaign.brand.slice(0, 1).toUpperCase()}</span>
+            <div className="askbody">
+              <p className="asktext">{ask.text}</p>
+              <p className="askconsent">{ask.consent}</p>
+              <div className="askbtns">
+                <button type="button" className="askyes" disabled={ask.busy} onClick={() => answerAsk(true)}>
+                  {ask.busy ? "Un momento…" : "Sí, autorizo"}
+                </button>
+                <button type="button" className="askno" disabled={ask.busy} onClick={() => answerAsk(false)}>Ahora no</button>
+              </div>
+            </div>
+          </div>
         )}
 
         {!ended && (

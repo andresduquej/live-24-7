@@ -92,6 +92,17 @@ export type Experience = {
   hearts: { enabled: boolean; simulate: boolean };
   /** Botón de WhatsApp en la barra del live (D-51). phone vacío = WhatsApp de la marca. {producto} y {marca} se reemplazan. */
   waButton: { enabled: boolean; phone: string; message: string };
+  /** Seguimiento desde el chat (D-52): si el visitante deja su WhatsApp, se le pide autorización y Botcake le
+   *  escribe después con su enlace personal. flows: id del flujo de Botcake por intención (0 = el general). */
+  followUp: {
+    enabled: boolean;
+    ask: string;
+    consent: string;
+    reply: string;
+    delayMinutes: number;
+    flowId: number;
+    flows: Partial<Record<"compra" | "precio" | "talla" | "envio" | "pago" | "contacto" | "otro", number>>;
+  };
   chat: { enabled: boolean; placeholder: string };
   cta: { label: string; action: CtaAction; url: string };
   end: {
@@ -165,6 +176,24 @@ export function defaultForm(): FormDesign {
 export const AUDIENCE_DEFAULT = { min: 120, max: 480 };
 export const AUDIENCE_LIMIT = 100_000;
 
+function normalizeFollowUp(raw: unknown, d: Experience["followUp"]): Experience["followUp"] {
+  const f = obj(raw), fl = obj(f.flows);
+  const id = (v: unknown) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 1e12 ? Number(v) : 0);
+  const flows: Experience["followUp"]["flows"] = {};
+  for (const k of ["compra", "precio", "talla", "envio", "pago", "contacto", "otro"] as const) if (id(fl[k])) flows[k] = id(fl[k]);
+  const delay = Number(f.delayMinutes);
+  const consent = text(f.consent, d.consent, 600);
+  return {
+    enabled: bool(f.enabled, d.enabled),
+    ask: text(f.ask, d.ask, 120) || d.ask,
+    consent: Array.from(consent).length >= 20 ? consent : d.consent,
+    reply: text(f.reply, d.reply, 120),
+    delayMinutes: Number.isInteger(delay) && delay >= 0 && delay <= 1440 ? delay : d.delayMinutes,
+    flowId: id(f.flowId),
+    flows,
+  };
+}
+
 /** WhatsApp en formato 57 + 10 dígitos; acepta 3001234567 o +57 300 123 4567. Vacío si no es válido. */
 export function waPhone(v: unknown): string {
   if (typeof v !== "string") return "";
@@ -193,6 +222,15 @@ export function defaultExperience(): Experience {
     audience: { enabled: true, min: AUDIENCE_DEFAULT.min, max: AUDIENCE_DEFAULT.max },
     hearts: { enabled: true, simulate: true },
     waButton: { enabled: true, phone: "", message: "Hola {marca}, estoy viendo el live y quiero información sobre {producto}" },
+    followUp: {
+      enabled: true,
+      ask: "¿Te enviamos la oferta del live a tu WhatsApp {telefono}?",
+      consent: "Autorizo a {marca} a escribirme por WhatsApp con la oferta de este live y a tratar mis datos según su política. Puedo pedir que me borren cuando quiera.",
+      reply: "¡Listo {usuario}! Te escribimos al WhatsApp 💕",
+      delayMinutes: 20,
+      flowId: 0,
+      flows: {},
+    },
     chat: { enabled: true, placeholder: "Escribe algo…" },
     cta: { label: "🛍 Pedir aquí", action: "form", url: "" },
     end: {
@@ -253,6 +291,7 @@ export function normalizeExperience(raw: unknown): Experience {
     },
     audience: normalizeAudience(r.audience, d.audience),
     hearts: { enabled: bool(obj(r.hearts).enabled, d.hearts.enabled), simulate: bool(obj(r.hearts).simulate, d.hearts.simulate) },
+    followUp: normalizeFollowUp(r.followUp, d.followUp),
     waButton: {
       enabled: bool(obj(r.waButton).enabled, d.waButton.enabled),
       phone: waPhone(obj(r.waButton).phone),

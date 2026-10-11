@@ -32,3 +32,6 @@
 | P-35 | Texto de autorización (Ley 1581) debe nombrar la marca y WhatsApp como canal de confirmación (opt-in exigido por Meta). | D-42 | Arkitecto |
 | P-36 | Integración con la tienda (plan L-A a L-F de RESPUESTA-LIVE-v1): SKU por variante, outbox, política de la tienda, consulta de estados, supresión firmada y simulador de la tienda. Bloquea: respuesta de la tienda sobre L-1/L-2 (recargo por talla y upsell en promociones). | Contrato v1 | Arkitecto |
 
+| P-38 | Botcake: Andrés crea el flujo con la plantilla de WhatsApp aprobada (variables {{link}}, {{producto}}, {{marca}}) y da el ID del flujo; el token y el ID de la página se guardan en ~/.config/live247 (BOTCAKE_PAGE_<CLAVE>, BOTCAKE_TOKEN_<CLAVE>). Probar con un número propio que nunca escribió (envío a número nuevo: PROBABLE según la documentación). | D-52 | Andrés |
+| P-39 | Aviso de privacidad: mencionar que los mensajes del chat se guardan y que los números que se escriben ahí solo se usan con autorización. Definir cuánto tiempo se guarda el chat (propuesta: 180 días) y agregarlo a la purga. | D-52 | Andrés |
+| P-40 | Números escritos en el chat SIN autorización: hoy se ven en el panel (con aviso) y no se automatizan. Si Andrés quiere escribirles a mano, es riesgo Ley 1581 / política de WhatsApp: decisión suya. | D-52 | Andrés |

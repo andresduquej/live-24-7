@@ -11,6 +11,7 @@ import {
   type DraftErrors,
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
+import { INTENT_LABEL } from "@/lib/chatIntent";
 import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, TEMPLATES, TEMPLATE_KEYS, type Experience, type TemplateKey } from "@/lib/experience";
 import { formatSizes, formatSkus, formatTiers, parseSizes, parseSkus, parseTiers, splitList, validateOptions } from "@/lib/pricing";
 
@@ -321,6 +322,41 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
               <textarea rows={2} value={x.waButton.message} onChange={(e) => setExp("waButton.message", e.target.value)} />
             </label>
           </>
+        )}
+        {chk("Seguimiento desde el chat: si alguien deja su WhatsApp, pedir autorización y escribirle después (Botcake)", "followUp.enabled", x.followUp.enabled)}
+        {x.followUp.enabled && (
+          <div className="subbox">
+            {txt("Pregunta en el live", "followUp.ask", x.followUp.ask, { hint: "{telefono} = el número que escribió (oculto en parte)" })}
+            <label>
+              Autorización (Ley 1581) <small>{"{marca}"} = nombre de la marca. Debe nombrar a la marca y a WhatsApp</small>
+              <textarea rows={3} value={x.followUp.consent} onChange={(e) => setExp("followUp.consent", e.target.value)} />
+            </label>
+            {txt("Respuesta de la tienda al aceptar", "followUp.reply", x.followUp.reply, { hint: "{usuario} = nombre del visitante" })}
+            <label>
+              Escribirle a los: {x.followUp.delayMinutes} min
+              <input type="range" min={0} max={240} step={5} value={x.followUp.delayMinutes} onChange={(e) => setExp("followUp.delayMinutes", Number(e.target.value))} />
+              <small className="hint">Si compra antes, no se le escribe (como un carrito abandonado).</small>
+            </label>
+            <label>
+              ID del flujo de Botcake (general)
+              <input inputMode="numeric" value={x.followUp.flowId || ""} placeholder="Ej.: 123456" onChange={(e) => setExp("followUp.flowId", Number(e.target.value.replace(/\D/g, "").slice(0, 12)) || 0)} />
+            </label>
+            <details>
+              <summary>Un flujo distinto según lo que escribió (opcional)</summary>
+              {(["compra", "precio", "talla", "envio", "pago", "contacto"] as const).map((k) => (
+                <label key={k}>
+                  {INTENT_LABEL[k]}
+                  <input inputMode="numeric" value={x.followUp.flows[k] || ""} placeholder="Vacío = el general"
+                    onChange={(e) => setExp(`followUp.flows.${k}`, Number(e.target.value.replace(/\D/g, "").slice(0, 12)) || 0)} />
+                </label>
+              ))}
+            </details>
+            <p className="hint">
+              El texto del WhatsApp es la plantilla aprobada dentro del flujo de Botcake. Variables que enviamos: {"{{link}}"} (su enlace
+              personal a esta campaña), {"{{producto}}"}, {"{{marca}}"}. Ejemplo: «¡Hola! Estuviste en el live de {"{{marca}}"} 💕 Tu oferta
+              de {"{{producto}}"} sigue disponible aquí: {"{{link}}"}»
+            </p>
+          </div>
         )}
         {chk("Simular personas entrando al live", "joins.enabled", x.joins.enabled)}
         {x.joins.enabled && (

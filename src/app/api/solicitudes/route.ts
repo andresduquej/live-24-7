@@ -71,6 +71,7 @@ export async function POST(req: Request) {
       ...order, requestId, campaignId: campaign.id, brandId: campaign.brandId,
       priceCop: p.priceCop, quantity: q.qty, items, discountCop: q.discountCop, extrasCop: q.extrasCop ?? 0, totalCop: q.totalCop, consent,
       daneCode: daneCode(order.departamento, order.municipio),
+      refCode: typeof body.ref === "string" && /^[a-z0-9]{10}$/.test(body.ref) ? body.ref : null,
       // Marca integrada: el pedido se encola para la tienda en la misma transacción; con upsell, al cerrarse su ventana.
       ...(tiendaConfig(campaign.storeKey)
         ? {

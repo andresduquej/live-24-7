@@ -82,6 +82,8 @@ export type NewOrder = OrderInput & {
   consentStoreVersion?: string | null;
   storeState?: StoreState | null;
   storeSendAfter?: string | null;
+  /** Enlace personal del seguimiento por el que llegó (D-52). */
+  refCode?: string | null;
 };
 
 export type StoredOrder = NewOrder & {
@@ -98,6 +100,17 @@ export type StoredOrder = NewOrder & {
 export type NewEvent = { campaignId: string; sessionId: string; type: EventType; atSecond: number | null };
 
 export type OrderPage = { items: StoredOrder[]; total: number; page: number; pageSize: number };
+export type ChatIntent = import("../lib/chatIntent.ts").Intent;
+export type NewChatMessage = {
+  campaignId: string; brandId: string; sessionHash: string | null; viewerName: string; body: string;
+  phone: string | null; email: string | null; intent: ChatIntent; atSecond: number | null;
+};
+export type ChatRow = NewChatMessage & {
+  id: string; createdAt: string; campaign: string; slug: string;
+  lead: null | { refCode: string | null; followupState: string | null; followupAt: string | null; followupError: string | null; lastVisitAt: string | null; orders: number };
+};
+export type ChatPage = { items: ChatRow[]; total: number; page: number; pageSize: number };
+export type FollowupLead = { id: string; brandId: string; campaignId: string | null; whatsapp: string; refCode: string; intent: ChatIntent | null; createdAt: string };
 export type NewLead = { requestId: string; brandId: string; campaignId: string; email: string | null; whatsapp: string | null; consentText: string };
 export type StoredLead = NewLead & { id: string; createdAt: string; brand: string; campaign: string };
 export type LeadPage = { items: StoredLead[]; total: number; page: number; pageSize: number };
@@ -151,6 +164,18 @@ export interface Store {
   /** Registra una firma; false si ya se usó. */
   useNonce(sigHash: string, ttlSeconds: number): Promise<boolean>;
   suppressSubject(brandId: string, orderCode: string | null, phone: string | null): Promise<number>;
+  // Chat y seguimiento (D-52)
+  createChatMessage(m: NewChatMessage): Promise<string>;
+  getChatMessage(id: string): Promise<(NewChatMessage & { id: string }) | null>;
+  /** Contacto autorizado desde el chat; devuelve el código de su enlace personal. */
+  chatLeadUpsert(messageId: string, consent: string, refCode: string, intent: ChatIntent, followupAt: Date | null): Promise<string>;
+  listChat(page: number, pageSize: number, filter: "todos" | "telefono" | ChatIntent): Promise<ChatPage>;
+  claimFollowups(limit: number, leaseSeconds: number): Promise<FollowupLead[]>;
+  finishFollowup(leadId: string, state: "enviado" | "sin_canal" | "fallido" | "compro" | "pendiente", error?: string | null, nextAt?: Date): Promise<void>;
+  /** ¿Esa persona ya compró en la marca desde una fecha? (no se le escribe como «carrito abandonado»). */
+  hasOrderSince(brandId: string, whatsapp: string, since: string): Promise<boolean>;
+  markRefVisit(refCode: string): Promise<boolean>;
+  campaignSlugById(id: string): Promise<{ slug: string; experience: import("../lib/experience.ts").Experience; product: string; brand: string; storeKey: string | null } | null>;
 }
 
 export class SlugTakenError extends Error {}
