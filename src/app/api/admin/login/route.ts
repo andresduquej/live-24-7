@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   const cfg = adminConfig();
   if (!cfg.enabled) return new Response("Panel no configurado", { status: 404 });
   if (!sameOrigin(req)) return new Response("Origen no permitido", { status: 403 });
-  // Solo cuentan los FALLOS (A-003 A3-01). El intento se RESERVA de forma síncrona antes de cualquier
+  // Solo cuentan los FALLOS (A-003 A3-01). El intento se RESERVA en la base (atómico, P-23) antes de
   // await (así las peticiones en paralelo no se saltan el tope, A-004) y se devuelve si la contraseña es correcta.
   // Por IP: corte a los 10 fallos en 15 min. Global: no corta (bloquearía al operador); frena con espera.
   // P-23: los contadores viven en la base (compartidos por todas las instancias). Si la base

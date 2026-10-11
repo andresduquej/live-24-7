@@ -55,6 +55,27 @@ returns boolean language sql stable set search_path = public as $$
   select exists (select 1 from admin_revoked_sessions where token_hash = p_token_hash and expires_at >= now());
 $$;
 
+-- Conservación (A-007 A7-02): la purga diaria también limpia intentos de login (>1 día) y sesiones revocadas vencidas.
+create or replace function purge_old_data() returns jsonb language plpgsql set search_path = public as $$
+declare a int; e int; o int; l int; s int;
+begin
+  delete from submit_attempts where created_at < now() - interval '1 day';
+  get diagnostics a = row_count;
+  delete from events where created_at < now() - interval '180 days';
+  get diagnostics e = row_count;
+  update orders set nombres = 'anonimizado', telefono = '3000000000', direccion = 'anonimizada',
+         complemento = '', correo = null,
+         status = case when status in ('entregado','rechazado','cancelado') then status else 'cancelado' end
+   where created_at < now() - interval '365 days' and nombres <> 'anonimizado';
+  get diagnostics o = row_count;
+  delete from admin_login_attempts where created_at < now() - interval '1 day';
+  get diagnostics l = row_count;
+  delete from admin_revoked_sessions where expires_at < now();
+  get diagnostics s = row_count;
+  return jsonb_build_object('intentos', a, 'eventos', e, 'pedidos_anonimizados', o, 'intentos_login', l, 'sesiones_revocadas', s);
+end $$;
+create index if not exists admin_login_attempts_created on admin_login_attempts (created_at);
+
 revoke execute on function login_reserve(text, int, int), login_release(bigint),
   session_revoke(text, timestamptz), session_is_revoked(text) from public;
 do $$

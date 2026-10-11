@@ -105,13 +105,13 @@ test("purga de datos responde con conteos (H-05)", opts, async () => {
   const r = await rest("rpc/purge_old_data", { method: "POST", body: "{}" });
   assert.equal(r.status, 200);
   const j = (await r.json()) as Record<string, number>;
-  assert.deepEqual(Object.keys(j).sort(), ["eventos", "intentos", "pedidos_anonimizados"]);
+  assert.deepEqual(Object.keys(j).sort(), ["eventos", "intentos", "intentos_login", "pedidos_anonimizados", "sesiones_revocadas"]);
 });
 
 test("purge_old_data anonimiza también pedidos abiertos viejos (A-003 A3-04) y allow_submit valida parámetros (A3-09)", opts, async () => {
   const { execFileSync } = await import("node:child_process");
   const sql = (q: string) =>
-    execFileSync("docker", ["exec", "-i", "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
+    execFileSync("docker", ["exec", "-i", (process.env.TEST_PG_CONTAINER ?? "live247-pg"), "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
   const out = sql(`
     begin;
     insert into orders (code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, request_id, created_at)
@@ -148,4 +148,26 @@ test("P-23: revocación de sesión visible para todas las instancias", opts, asy
   assert.equal(await s2.isSessionHashRevoked(h), true);
   await s.revokeSessionHash(h, new Date(Date.now() + 3600_000)); // idempotente
   await assert.rejects(s.revokeSessionHash("no-es-hash", new Date(Date.now() + 1000)));
+});
+
+test("A-007: purga limpia intentos de login viejos y sesiones vencidas; una sola fuente de video", opts, async () => {
+  const { execFileSync } = await import("node:child_process");
+  const sql = (q: string) =>
+    execFileSync("docker", ["exec", "-i", process.env.TEST_PG_CONTAINER ?? "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
+  sql(`insert into admin_login_attempts (key, created_at) select 'ip:viejo'||g, now()-interval '30 days' from generate_series(1,50) g;
+       insert into admin_revoked_sessions values (repeat('e',64), now()-interval '1 hour');`);
+  const r = JSON.parse(sql("select purge_old_data()"));
+  assert.ok(r.intentos_login >= 50 && r.sesiones_revocadas >= 1);
+  assert.equal(sql("select count(*) from admin_login_attempts where key like 'ip:viejo%'"), "0");
+  assert.throws(() => sql("begin; update campaigns set youtube_id='M7lc1UVf-VE' where mux_playback_id is not null or video_src is not null; rollback;"));
+});
+
+test("A-007: sin respuesta de la base se falla rápido (tiempo límite)", async () => {
+  const hang = (() => new Promise(() => {})) as unknown as typeof fetch;
+  const s = createSupabaseStore({ restUrl: "http://x", key: "k", timeoutMs: 300,
+    fetch: ((u: string, i: RequestInit) => new Promise((_, rej) => i.signal?.addEventListener("abort", () => rej(new Error("timeout"))))) as unknown as typeof fetch });
+  void hang;
+  const t = Date.now();
+  await assert.rejects(s.isSessionHashRevoked("a".repeat(64)));
+  assert.ok(Date.now() - t < 2000);
 });

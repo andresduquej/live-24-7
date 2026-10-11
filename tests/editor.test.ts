@@ -139,7 +139,7 @@ test("BD: campaña con YouTube se guarda y se publica con su ID", opts, async ()
 
 test("limpieza de datos de prueba del editor (A-006 A6-11)", opts, async () => {
   const { execFileSync } = await import("node:child_process");
-  execFileSync("docker", ["exec", "-i", "live247-pg", "psql", "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1"], {
+  execFileSync("docker", ["exec", "-i", (process.env.TEST_PG_CONTAINER ?? "live247-pg"), "psql", "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1"], {
     input: `delete from campaigns c using brands b where b.id = c.brand_id and b.name = 'Tienda X'
               and not exists (select 1 from orders o where o.campaign_id = c.id);
             delete from products p using brands b where b.id = p.brand_id and b.name = 'Tienda X'

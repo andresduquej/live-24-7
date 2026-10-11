@@ -173,7 +173,8 @@ export default function YouTubeVideo(props: {
 
   return (
     <div className={`ytwrap ${props.className ?? ""}`} onClick={props.onClick}>
-      <div className="ytframe" ref={host} />
+      {/* inert: el iframe no recibe foco con Tab ni clics (A-007 A7-07) */}
+      <div className="ytframe" ref={host} inert />
       {veil && (
         <div
           className="ytveil"

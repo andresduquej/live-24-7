@@ -21,7 +21,7 @@ export class CodeConflictError extends StoreError {}
 
 type Row = Record<string, unknown>;
 
-export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?: Fetch }): Store {
+export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?: Fetch; timeoutMs?: number }): Store {
   const f = opts.fetch ?? fetch;
   const base = opts.restUrl.replace(/\/$/, "");
 
@@ -29,7 +29,12 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     const headers: Record<string, string> = { apikey: opts.key, accept: "application/json" };
     if (init.body) headers["content-type"] = "application/json";
     if (init.prefer) headers.prefer = init.prefer;
-    const res = await f(`${base}/${path}`, { ...init, headers: { ...headers, ...(init.headers as object) } });
+    // Tiempo límite (A-007 A7-05): si la base se cuelga, se falla rápido (y el panel niega) en vez de colgarse.
+    const res = await f(`${base}/${path}`, {
+      ...init,
+      headers: { ...headers, ...(init.headers as object) },
+      signal: init.signal ?? AbortSignal.timeout(opts.timeoutMs ?? 8000),
+    });
     return res;
   }
 

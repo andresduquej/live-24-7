@@ -92,7 +92,7 @@ test("métricas en BD: embudo, minutos y pedidos; 'watch' fuera de 1–60 lo rec
   assert.equal(m2.visitas, 5);
   // Limpieza (A-005 M-08)
   const { execFileSync } = await import("node:child_process");
-  execFileSync("docker", ["exec", "-i", "live247-pg", "psql", "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1"], {
+  execFileSync("docker", ["exec", "-i", (process.env.TEST_PG_CONTAINER ?? "live247-pg"), "psql", "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1"], {
     input: `delete from campaigns where id = '${id}'; delete from products p where not exists (select 1 from campaigns c where c.product_id = p.id) and name = 'Producto métricas'; delete from brands b where name = 'Métricas' and not exists (select 1 from campaigns c where c.brand_id = b.id);`,
   });
 });

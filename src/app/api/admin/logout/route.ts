@@ -9,11 +9,18 @@ export async function POST(req: Request) {
   // Solo sesiones válidas (A-004). En memoria para esta instancia y en la base para todas (P-23).
   if (token && verifySession(token, cfg.secret, Date.now(), cfg.generation)) {
     revokeSession(token, cfg.secret, cfg.generation);
-    try {
-      await getStore().revokeSessionHash(sessionHash(token), new Date(sessionExpiry(token)));
-    } catch (err) {
-      console.error("[admin] no se pudo guardar la revocación:", (err as Error).message);
+    let saved = false;
+    for (let i = 0; i < 2 && !saved; i++) {
+      try {
+        await getStore().revokeSessionHash(sessionHash(token), new Date(sessionExpiry(token)));
+        saved = true;
+      } catch (err) {
+        console.error("[admin] no se pudo guardar la revocación:", (err as Error).message);
+      }
     }
+    // A-007 A7-01: si la base no guardó la revocación, la sesión seguiría viva en otras instancias.
+    // Se avisa al operador y se conserva la cookie para que pueda reintentar.
+    if (!saved) return new Response(null, { status: 303, headers: { location: "/admin?e=salida" } });
   }
   return new Response(null, {
     status: 303,

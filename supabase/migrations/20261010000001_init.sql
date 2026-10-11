@@ -38,7 +38,7 @@ create table campaigns (
   status             text not null default 'draft' check (status in ('draft','published','paused')),
   video_delete_after date,                        -- D-18: conservar 6 meses
   created_at         timestamptz not null default now(),
-  check (mux_playback_id is not null or video_src is not null or youtube_id is not null)
+  check (num_nonnulls(mux_playback_id, video_src, youtube_id) = 1)  -- una sola fuente (A-007 A7-03)
 );
 
 create table scheduled_comments (

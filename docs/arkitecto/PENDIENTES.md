@@ -20,3 +20,4 @@
 | P-24 | Agregados diarios de métricas si se superan ~250 mil eventos/mes (hoy 90 d con 1 M eventos = 2,7 s, con caché de 60 s). | Rendimiento | Arkitecto |
 | P-25 | Mencionar la cookie técnica de medición (`lv_s`) en el aviso de privacidad de las landings (Ley 1581). | Aviso legal | Andrés |
 | P-26 | YouTube: ✅ video vertical real EHZFnid4wC4 probado (sin marcas de YouTube, sin anuncios ni subtítulos, final propio). Falta: velocidad en celular real 4G. Nota: en Studio la casilla se llama «Permitir incorporación» (sección Licencia). | Validar D-32 | Andrés → Arkitecto |
+| P-25b | Aviso de privacidad: incluir el reproductor de YouTube (youtube-nocookie) además de la cookie lv_s. | A-007 | Andrés |
