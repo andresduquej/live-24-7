@@ -48,6 +48,9 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
   const events: (NewEvent & { at: number })[] = [];
   const drafts: CampaignDraft[] = seed();
 
+  const loginAttempts = new Map<string, { id: string; t: number }[]>();
+  let loginSeq = 0;
+  const revokedHashes = new Map<string, number>();
   return {
     kind: "memory",
     events,
@@ -86,6 +89,29 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
       if (ok) recent.push(now);
       attempts.set(ipHash, recent);
       return ok;
+    },
+    async reserveLoginAttempt(key, max, windowMs) {
+      const now = Date.now();
+      const list = (loginAttempts.get(key) ?? []).filter((a) => now - a.t < windowMs);
+      loginAttempts.set(key, list);
+      if (list.length >= max) return null;
+      const id = String(++loginSeq);
+      list.push({ id, t: now });
+      return id;
+    },
+    async releaseLoginAttempt(id) {
+      for (const list of loginAttempts.values()) {
+        const i = list.findIndex((a) => a.id === id);
+        if (i >= 0) return void list.splice(i, 1);
+      }
+    },
+    async revokeSessionHash(tokenHash, expiresAt) {
+      const now = Date.now();
+      for (const [h, exp] of revokedHashes) if (exp < now) revokedHashes.delete(h);
+      revokedHashes.set(tokenHash, expiresAt.getTime());
+    },
+    async isSessionHashRevoked(tokenHash) {
+      return (revokedHashes.get(tokenHash) ?? 0) >= Date.now();
     },
     async recordEvent(e) {
       events.push({ ...e, at: Date.now() });

@@ -136,6 +136,31 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       return (await json<boolean>(res, "límite")) === true;
     },
 
+    async reserveLoginAttempt(key, max, windowMs) {
+      const res = await call("rpc/login_reserve", {
+        method: "POST",
+        body: JSON.stringify({ p_key: key, p_max: max, p_window_seconds: Math.ceil(windowMs / 1000) }),
+      });
+      const id = await json<number | null>(res, "login");
+      return id === null ? null : String(id);
+    },
+    async releaseLoginAttempt(id) {
+      if (!/^\d{1,19}$/.test(id)) return;
+      const res = await call("rpc/login_release", { method: "POST", body: JSON.stringify({ p_id: Number(id) }) });
+      if (!res.ok) throw new StoreError(`login_release ${res.status}`);
+    },
+    async revokeSessionHash(tokenHash, expiresAt) {
+      const res = await call("rpc/session_revoke", {
+        method: "POST",
+        body: JSON.stringify({ p_token_hash: tokenHash, p_expires_at: expiresAt.toISOString() }),
+      });
+      if (!res.ok) throw new StoreError(`session_revoke ${res.status}`);
+    },
+    async isSessionHashRevoked(tokenHash) {
+      const res = await call("rpc/session_is_revoked", { method: "POST", body: JSON.stringify({ p_token_hash: tokenHash }) });
+      return (await json<boolean>(res, "sesión")) === true;
+    },
+
     async recordEvent(e: NewEvent) {
       const res = await call("events", {
         method: "POST",

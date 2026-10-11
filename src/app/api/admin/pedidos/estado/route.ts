@@ -1,5 +1,4 @@
-import { cookies } from "next/headers";
-import { adminConfig, sameOrigin, SESSION_COOKIE, verifySession } from "@/server/auth";
+import { guardMutation } from "@/server/adminGuard";
 import { getStore, readBody } from "@/server/store";
 import { ORDER_STATUSES, type OrderStatus } from "@/server/types";
 
@@ -8,11 +7,8 @@ const back = (page: number, e?: string) =>
   new Response(null, { status: 303, headers: { location: `/admin?p=${page}${e ? `&e=${e}` : ""}` } });
 
 export async function POST(req: Request) {
-  const cfg = adminConfig();
-  if (!cfg.enabled) return new Response("Panel no configurado", { status: 404 });
-  if (!sameOrigin(req)) return new Response("Origen no permitido", { status: 403 });
-  const jar = await cookies();
-  if (!verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret, Date.now(), cfg.generation)) return new Response("No autorizado", { status: 401 });
+  const denied = await guardMutation(req);
+  if (denied) return denied;
 
   const raw = await readBody(req, 2_000);
   if (raw === null) return new Response("Solicitud demasiado grande", { status: 413 });

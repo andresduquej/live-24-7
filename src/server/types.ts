@@ -69,6 +69,12 @@ export interface Store {
   getCampaignDraft(id: string): Promise<CampaignDraft | null>;
   /** Guarda todo de forma atómica y devuelve el id. Lanza SlugTakenError si el enlace ya existe. */
   saveCampaign(draft: CampaignDraft): Promise<string>;
+  // Seguridad del panel compartida entre instancias (P-23)
+  /** Reserva un intento de login; null si la clave está en el tope. */
+  reserveLoginAttempt(key: string, max: number, windowMs: number): Promise<string | null>;
+  releaseLoginAttempt(id: string): Promise<void>;
+  revokeSessionHash(tokenHash: string, expiresAt: Date): Promise<void>;
+  isSessionHashRevoked(tokenHash: string): Promise<boolean>;
 }
 
 export class SlugTakenError extends Error {}

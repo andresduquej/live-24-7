@@ -41,6 +41,16 @@ function sign(payload: string, secret: string): string {
   return createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
+/** Resumen del token para guardarlo (nunca se guarda el token en claro). */
+export function sessionHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Caducidad (ms) escrita en un token de sesión ya verificado. */
+export function sessionExpiry(token: string): number {
+  return Number(token.split(".")[1]) || 0;
+}
+
 export function createSession(secret: string, generation = "0", now = Date.now()): string {
   const payload = `admin.${now + SESSION_SECONDS * 1000}.${generation}.${randomBytes(8).toString("hex")}`;
   return `${payload}.${sign(payload, secret)}`;

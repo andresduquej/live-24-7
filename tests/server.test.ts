@@ -134,3 +134,17 @@ test("sesión de medición: emitida por el servidor, firmada y con vencimiento (
   assert.equal(readEventSession(s.token, Date.now() + 13 * 3600_000), null); // vencida
   assert.equal(readEventSession(undefined), null);
 });
+
+test("P-23: memoryStore reserva, libera y revoca igual que la base", async () => {
+  const { createMemoryStore } = await import("../src/server/memoryStore.ts");
+  const s = createMemoryStore();
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push(await s.reserveLoginAttempt("k", 2, 60_000));
+  assert.deepEqual(ids.map((x) => x !== null), [true, true, false]);
+  await s.releaseLoginAttempt(ids[0]!);
+  assert.notEqual(await s.reserveLoginAttempt("k", 2, 60_000), null);
+  await s.revokeSessionHash("h1", new Date(Date.now() + 1000));
+  await s.revokeSessionHash("h2", new Date(Date.now() - 1000));
+  assert.equal(await s.isSessionHashRevoked("h1"), true);
+  assert.equal(await s.isSessionHashRevoked("h2"), false);
+});

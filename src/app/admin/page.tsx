@@ -1,6 +1,5 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { adminConfig, SESSION_COOKIE, verifySession } from "@/server/auth";
+import { isAdmin } from "@/server/adminGuard";
 import { getStore } from "@/server/store";
 import { ORDER_STATUSES } from "@/server/types";
 import { formatCop } from "@/lib/campaigns";
@@ -10,9 +9,7 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ p?: string; e?: string }> }) {
-  const cfg = adminConfig();
-  const jar = await cookies();
-  if (!cfg.enabled || !verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret, Date.now(), cfg.generation)) redirect("/admin/login");
+  if (!(await isAdmin())) redirect("/admin/login");
 
   const { p, e } = await searchParams;
   const page = Math.max(1, Math.min(10_000, Number(p) || 1));

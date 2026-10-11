@@ -88,6 +88,8 @@ a{color:inherit}
 
 /* YouTube camuflado (D-32): iframe al doble de alto, centrado; título y logo quedan fuera. */
 .ytwrap{position:relative;overflow:hidden;background:#000;cursor:pointer;width:100%;height:calc(100dvh - 72px)}
-.ytframe{position:absolute;left:0;top:-50%;width:100%;height:200%;pointer-events:none}
+/* Ancho mínimo = alto × 9/16: un video vertical llena la pantalla sin franjas (recorta pocos px a los lados). */
+.ytwrap{container-type:size}
+.ytframe{position:absolute;left:50%;top:-50%;width:max(100%,calc(100cqh * 9 / 16));height:200%;transform:translateX(-50%);pointer-events:none}
 .ytframe iframe{width:100%;height:100%;border:0}
 .ytveil{position:absolute;inset:0;background:#000 center/cover no-repeat;transition:opacity .3s}

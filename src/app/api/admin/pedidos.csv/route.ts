@@ -1,5 +1,5 @@
-import { cookies } from "next/headers";
-import { adminConfig, csvCell, SESSION_COOKIE, verifySession } from "@/server/auth";
+import { adminConfig, csvCell } from "@/server/auth";
+import { isAdmin } from "@/server/adminGuard";
 import { getStore } from "@/server/store";
 
 export const dynamic = "force-dynamic";
@@ -25,8 +25,7 @@ const MAX_PAGES = 40; // 20.000 filas
 export async function GET() {
   const cfg = adminConfig();
   if (!cfg.enabled) return new Response("Panel no configurado", { status: 404 });
-  const jar = await cookies();
-  if (!verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret, Date.now(), cfg.generation)) return new Response("No autorizado", { status: 401 });
+  if (!(await isAdmin())) return new Response("No autorizado", { status: 401 });
 
   const store = getStore();
   const lines = [COLUMNS.map(([, h]) => csvCell(h)).join(",")];

@@ -123,3 +123,29 @@ test("purge_old_data anonimiza también pedidos abiertos viejos (A-003 A3-04) y 
   assert.match(out, /anonimizado\|cancelado/);
   assert.throws(() => sql("select allow_submit('x', 1, -100);"));
 });
+
+test("P-23: límite de login atómico y compartido en la base", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const key = "ip:test-" + Date.now();
+  // 15 reservas en paralelo con tope 10 → exactamente 10 pasan
+  const r = await Promise.all(Array.from({ length: 15 }, () => s.reserveLoginAttempt(key, 10, 60_000)));
+  assert.equal(r.filter((x) => x !== null).length, 10);
+  // liberar una (contraseña correcta) deja hueco para otra
+  await s.releaseLoginAttempt(r.find((x) => x !== null)!);
+  assert.notEqual(await s.reserveLoginAttempt(key, 10, 60_000), null);
+  assert.equal(await s.reserveLoginAttempt(key, 10, 60_000), null);
+  // otra instancia (otro cliente) ve el mismo tope
+  const s2 = createSupabaseStore({ restUrl: url!, key: "local" });
+  assert.equal(await s2.reserveLoginAttempt(key, 10, 60_000), null);
+});
+
+test("P-23: revocación de sesión visible para todas las instancias", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const s2 = createSupabaseStore({ restUrl: url!, key: "local" });
+  const h = (Date.now().toString(16) + "a".repeat(64)).slice(0, 64);
+  assert.equal(await s2.isSessionHashRevoked(h), false);
+  await s.revokeSessionHash(h, new Date(Date.now() + 3600_000));
+  assert.equal(await s2.isSessionHashRevoked(h), true);
+  await s.revokeSessionHash(h, new Date(Date.now() + 3600_000)); // idempotente
+  await assert.rejects(s.revokeSessionHash("no-es-hash", new Date(Date.now() + 1000)));
+});

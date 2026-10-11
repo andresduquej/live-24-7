@@ -53,7 +53,7 @@ check() {
   # Los roles públicos no deben leer, escribir ni ejecutar nada (A-001 H-14).
   local fails=0
   for r in anon authenticated; do
-    for q in "select 1 from orders limit 1" "insert into events(campaign_id,session_id,type) values (gen_random_uuid(),gen_random_uuid(),'view')" "select allow_submit('x',1,1)" "select purge_old_data()"; do
+    for q in "select 1 from orders limit 1" "insert into events(campaign_id,session_id,type) values (gen_random_uuid(),gen_random_uuid(),'view')" "select allow_submit('x',1,1)" "select purge_old_data()" "select login_reserve('x',1,1)" "select session_is_revoked(repeat('a',64))" "select * from admin_revoked_sessions"; do
       if docker exec -i "$PG" psql -U postgres -q -c "set role $r; $q" >/dev/null 2>&1; then
         echo "FALLO: $r pudo ejecutar: $q"; fails=$((fails+1))
       fi
@@ -72,7 +72,7 @@ SQL
     done
   done
   docker exec -i "$PG" psql -U postgres -q -c "drop table _probe_t; drop function _probe_f();" >/dev/null 2>&1
-  (( fails == 0 )) && echo "OK: anon/authenticated sin acceso (14/14 denegados, incluidos objetos futuros)" || exit 1
+  (( fails == 0 )) && echo "OK: anon/authenticated sin acceso (20/20 denegados, incluidos objetos futuros)" || exit 1
 }
 
 down() { docker rm -f "$REST" "$PG" >/dev/null 2>&1 || true; echo "Detenida."; }

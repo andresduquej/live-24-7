@@ -91,3 +91,9 @@ Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segme
 - ✅ Probado con el live vertical real EHZFnid4wC4 (campaña `yt-andres`). Andrés lo revisó desde su Mac y lo aprueba con ajustes.
 - Acceso de prueba desde el Mac o el iPhone por Tailscale: http://100.66.75.77:3247/v/yt-andres (LOCAL_TEST_MODE=1).
 - Próximo: rediseño con referencias de TikTok Shop / Live (pantallazos de Andrés); franjas negras; botón de sonido sobre el cartel; portada en baja resolución; velocidad 4G en el iPhone.
+
+## P-23 cerrado · 2026-10-11
+- Límite de login (10 fallos/IP/15 min, 50 global con espera) y revocación de sesiones en la base: migración `20261011000003_admin_security` (+down, idempotente). Falla cerrado si la base no responde.
+- Verificado: 15 reservas en paralelo → 10; logout + reinicio del servidor → cookie vieja rechazada (panel 307, CSV 401); bloqueo de login sobrevive al reinicio. `db-local.sh check` 20/20 denegados. Pruebas 46/46.
+- YouTube: el video vertical llena la pantalla (sin franjas) en 360, 390 y 412 px.
+- Nota: `db-local.sh reset` borra las campañas de prueba; se recrean con `scratch/seed-yt.sh`.

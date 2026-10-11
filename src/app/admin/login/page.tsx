@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 const ERRORS: Record<string, string> = {
   "1": "Contraseña incorrecta.",
   limite: "Demasiados intentos. Espera 15 minutos.",
+  servicio: "El servicio no está disponible. Intenta de nuevo en unos minutos.",
 };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
