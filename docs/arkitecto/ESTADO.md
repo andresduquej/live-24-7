@@ -85,3 +85,9 @@ Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segme
 ### Cierre de la fase de métricas · auditorías A-005 y A-006
 - ✅ Fase cerrada: 41/41 pruebas, compilación 9/9, recorrido real en Chrome, A-005 (1 alta) y A-006 evaluadas y corregidas.
 - Riesgo residual aceptado: inflar métricas sigue siendo posible de forma limitada con muchas IP reales (60 sesiones por IP cada 10 min; minutos con tope de tiempo real).
+
+## YouTube como fuente de video (D-32) · 2026-10-11 · main @ 7789f39
+- ✅ Fuente por campaña: Mux, URL HLS o YouTube por ID. Interfaz propia, nada visible de YouTube; inserción verificada al guardar.
+- ✅ Probado con el live vertical real EHZFnid4wC4 (campaña `yt-andres`). Andrés lo revisó desde su Mac y lo aprueba con ajustes.
+- Acceso de prueba desde el Mac o el iPhone por Tailscale: http://100.66.75.77:3247/v/yt-andres (LOCAL_TEST_MODE=1).
+- Próximo: rediseño con referencias de TikTok Shop / Live (pantallazos de Andrés); franjas negras; botón de sonido sobre el cartel; portada en baja resolución; velocidad 4G en el iPhone.
