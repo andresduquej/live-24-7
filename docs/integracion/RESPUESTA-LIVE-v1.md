@@ -50,6 +50,19 @@
 | L-E | Endpoint de supresión firmado y reenvío simétrico. |
 | L-F | Simulador de la tienda para pruebas, y después auditoría independiente antes del staging conjunto. |
 
-## D. Preguntas para Andrés (no las resuelven las sesiones)
-1. ¿Los paquetes y el upsell aplican **solo al live** o también a la tienda web? Es la pregunta C de la tienda.
-2. ¿Dónde se confirman y despachan los pedidos de la marca integrada: en la **tienda** o en **Pancake**? Se recomienda un solo sistema operativo por marca, para que el estado del pedido viva en un único lugar.
+## D. Decisiones de Andrés (ya tomadas, no se vuelven a preguntar)
+1. **Los paquetes y el upsell aplican también en la tienda web**, no solo en el live. La promoción `paquete_precio_fijo` y la del upsell **no** llevan la condición `origen_live`.
+2. **Hoy los pedidos se confirman en la tienda.** Andrés quiere que se puedan **confirmar desde Pancake (POS + Botcake por WhatsApp)** y despachar a Dropi desde Pancake.
+
+## E. Propuesta para Pancake (a validar por la tienda)
+La tienda es la fuente de verdad del pedido (total y stock), así que la conexión con Pancake es **de la tienda**, no de Live. De esa forma entran a Pancake los pedidos de la web y los del live por un solo camino:
+```
+Live ──► Tienda (Vendure) ──API POS──► Pancake POS ──► Botcake: WhatsApp «Confirma tu pedido»
+                ▲                            │  └──► Dropi (integración nativa de Pancake)
+                └──── webhook de estado ─────┘
+Live consulta el estado a la tienda (GET, contrato §5.3); no habla con Pancake.
+```
+- Crear el pedido en Pancake POS: `POST https://pos.pages.fm/api/v1/shops/{SHOP_ID}/orders` (api_key de la tienda en Pancake). Los productos y variantes deben existir en POS con el mismo SKU. Pancake no tiene idempotencia: la tienda guarda el id de POS y usa `custom_id` = código de la tienda.
+- Estados de Pancake → tienda (confirmar con un pedido de prueba): Nuevo/Esperando confirmación → `capturado`; Confirmado → `confirmado`; Enviado → `despachado`; Entregado/Cobrado → `entregado`; Cancelado → `cancelado`.
+- Investigación con fuentes: `live-24-7/docs/arkitecto/investigaciones/pancake/` (01 API POS, 02 Pancake↔Dropi, 03 confirmación por WhatsApp).
+- Antes de construir: probar en Pancake 1) la integración nativa con Dropi y 2) la confirmación por WhatsApp a un número que nunca le escribió a la página.
