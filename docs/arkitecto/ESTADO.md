@@ -67,3 +67,7 @@ Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segme
 | Permisos BD | ✅ anon/authenticated sin acceso, también a objetos futuros | `db-local.sh check` 14/14 |
 | Editor de campañas | ✅ Crear/editar marca, producto, video, opciones y comentarios; guardado atómico (función SQL); enlace repetido → aviso | 32/32 pruebas; navegador: campaña creada y visible en /v/ |
 | A-002 | ⏳ El primer intento se interrumpió (sin informe); relanzado | auditorias/A-002 |
+
+## Cierre de la noche · main @ bdcfa95
+- A-003 y A-004 corregidas (ver evaluaciones). 36/36 pruebas, build 9/9.
+- Pendientes de Andrés: esquema en Supabase real, Access Token de Mux, Dropi, live real, P-21, D-29.
