@@ -4,6 +4,7 @@ import { newRequestId } from "@/lib/uuid";
 import { useRef, useState, type FormEvent } from "react";
 import type { NotifyAsk } from "@/lib/experience";
 import { validateLead, type LeadErrors } from "@/lib/lead";
+import { pixel } from "@/lib/pixels";
 
 export default function NotifyForm({ slug, ask, consent }: { slug: string; ask: NotifyAsk; consent: string }) {
   const [errors, setErrors] = useState<LeadErrors>({});
@@ -34,6 +35,7 @@ export default function NotifyForm({ slug, ask, consent }: { slug: string; ask: 
         setFailure(out.message ?? "No se pudo enviar. Intenta de nuevo.");
         return;
       }
+      pixel("Lead", { eventId: requestId.current ?? undefined });
       setDone(true);
     } catch {
       setFailure("Sin conexión. Intenta de nuevo.");

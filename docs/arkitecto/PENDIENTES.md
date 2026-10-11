@@ -26,3 +26,5 @@
 | P-29 | Contactos (leads): plazo de conservación y borrado a petición (Ley 1581); hoy no se purgan. | D-35 | Andrés (con P-21) |
 | P-30 | Contactos: confirmar el número o correo (doble opt-in) antes de usarlo en remarketing; hoy cualquiera puede inscribir el dato de otra persona. | A-008 H-06 | Andrés decide canal (con P-27) |
 | P-31 | Integración con Comercio Colombia (Vendure): contrato docs/integracion/CONTRATO-integracion-live-v1.md (D-38..D-41). Lado Live: consentimiento en pedido, SKU por variante, outbox, estados, imagen de contenedor. | Esperando respuesta de la tienda al contrato | Live + Comercio Colombia |
+| P-32 | Píxeles: Andrés debe dar los IDs (Meta, TikTok, GA4, Google Ads) y los tokens de la API de conversiones (se guardan en ~/.config/live247, nunca en el chat). Probar con «Probar eventos» de Meta y TikTok. | D-43 | Andrés |
+| P-33 | Aviso de privacidad / cookies: debe mencionar los píxeles de Meta, TikTok y Google y la cookie lv_s (amplía P-25). | D-43 | Andrés |

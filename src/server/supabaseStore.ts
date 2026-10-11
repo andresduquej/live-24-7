@@ -131,6 +131,9 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         items: o.items ?? [],
         discount_cop: o.discountCop ?? 0,
         total_cop: o.totalCop ?? o.priceCop * (o.quantity ?? 1) - (o.discountCop ?? 0),
+        consent_text: o.consent?.text ?? null,
+        consent_version: o.consent?.version ?? null,
+        consent_at: o.consent?.at ?? null,
       };
       // Idempotente: si request_id ya existe, no inserta nada (devuelve []).
       const res = await call("orders?on_conflict=request_id", {

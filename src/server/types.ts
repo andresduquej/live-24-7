@@ -47,6 +47,8 @@ export type NewOrder = OrderInput & {
   items?: OrderItem[];
   discountCop?: number;
   totalCop?: number;
+  /** Autorización de datos (Ley 1581): texto exacto, versión (hash) y fecha ISO. */
+  consent?: { text: string; version: string; at: string };
 };
 
 export type StoredOrder = NewOrder & {

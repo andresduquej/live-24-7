@@ -8,6 +8,8 @@ import { whatsappLink } from "@/lib/order";
 import Sheet from "./Sheet";
 import OrderForm from "./OrderForm";
 import NotifyForm from "./NotifyForm";
+import { initPixels, pixel } from "@/lib/pixels";
+import { designStyle } from "@/lib/formStyle";
 import { track } from "@/lib/track";
 import { WatchMeter } from "@/lib/watchMeter";
 import YouTubeVideo, { type PlayerHandle } from "./YouTubeVideo";
@@ -31,6 +33,8 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const { playbackId, youtubeId, src, poster, startTime } = campaign.video;
 
   useEffect(() => track(slug, "view"), [slug]);
+  // Píxeles de la campaña (solo si tiene IDs). La vista del producto cuenta cuando el video arranca.
+  useEffect(() => initPixels(campaign.experience.pixels), [campaign.experience.pixels]);
   // Minutos vistos: bloques de 30 s reproducidos de verdad + el resto al salir de la página.
   const meter = useRef<WatchMeter | null>(null);
   useEffect(() => {
@@ -104,6 +108,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
       if (!played.current) {
         played.current = true;
         track(slug, "play", e.currentTarget.currentTime);
+        pixel("ViewContent", { value: campaign.product.priceCop, contentName: campaign.product.name });
       }
     },
     onEnded: (e: Ev) => {
@@ -195,6 +200,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   function openCta() {
     if (exp.cta.action === "whatsapp") {
       track(slug, "wa_click", time);
+      pixel("Contact", {});
       window.open(waHref, "_blank", "noopener");
       return;
     }
@@ -204,7 +210,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   }
 
   return (
-    <main className="live">
+    <main className="live" style={designStyle(exp.form)}>
       <div className="stage">
         <header className="livetop">
           <span className="host"><span className="hostav" aria-hidden="true">{campaign.brand.slice(0, 1).toUpperCase()}</span>{campaign.brand}</span>
@@ -304,7 +310,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
       {sheet?.kind === "form" && (
         <Sheet title={campaign.product.name} onClose={() => setSheet(null)} aside={<span className="sheetprice">{formatCop(campaign.product.priceCop)}</span>}>
           {campaign.product.description && <p className="sheetdesc">{campaign.product.description}</p>}
-          <OrderForm slug={slug} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} steps />
+          <OrderForm slug={slug} brand={campaign.brand} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} design={exp.form} />
         </Sheet>
       )}
       {sheet?.kind === "notify" && (

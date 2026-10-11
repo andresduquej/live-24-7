@@ -154,3 +154,33 @@ a{color:inherit}
 .totals .disc{color:#1a8f4a}
 .totals .tot{font-weight:800;font-size:16px;border-top:1px solid #ddd;margin-top:4px;padding-top:7px}
 .orders .items{font-size:13px;color:#555}
+
+/* ── Diseño configurable del formulario (FormDesign → variables CSS) ── */
+.cta,.ctabtn,.eb.primary{background:var(--lv-primary,#ff2d55);color:var(--lv-primary-text,#fff)}
+.cta{border-radius:var(--lv-radius,12px)}
+.cta.wa{background:#25d366;color:#04230f}
+.cta.ghost{background:transparent;color:var(--lv-text,#111);border:1.5px solid currentColor;display:block;margin-top:10px}
+.sheet{background:var(--lv-bg,#fff);color:var(--lv-text,#111)}
+.sheethead{border-color:color-mix(in srgb,var(--lv-text,#111) 10%,transparent)}
+.sheetprice{color:var(--lv-primary,#ff2d55)}
+.lvform,.lvform .form input,.lvform .form select{font-family:inherit}
+.lvform .form input,.lvform .form select{border-radius:calc(var(--lv-radius,12px) * .8)}
+.pack{border-radius:var(--lv-radius,12px)}
+.pack.on{border-color:var(--lv-primary,#ff2d55);background:color-mix(in srgb,var(--lv-primary,#ff2d55) 7%,var(--lv-bg,#fff))}
+.pack input{accent-color:var(--lv-primary,#ff2d55)}
+.totals{border-radius:var(--lv-radius,12px);background:color-mix(in srgb,var(--lv-text,#111) 5%,var(--lv-bg,#fff))}
+.consent a{color:var(--lv-primary,#ff2d55)}
+.lvpage{background:var(--lv-bg,#fff);color:var(--lv-text,#111)}
+.thanks .done{text-align:center;margin-top:40px}
+.thanks h1{font-size:24px;margin:10px 0}
+.thanksicon{width:64px;height:64px;border-radius:50%;margin:0 auto;background:var(--lv-primary,#ff2d55);color:var(--lv-primary-text,#fff);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800}
+.thanksbox{text-align:left;margin:18px 0;padding:12px 14px;border-radius:var(--lv-radius,12px);background:color-mix(in srgb,var(--lv-text,#111) 5%,var(--lv-bg,#fff));font-size:14px}
+.thanksbox p{margin:4px 0}
+.thanks .link{display:inline-block;margin-top:16px}
+
+.colors{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.color{flex-direction:row!important;align-items:center;gap:8px!important;font-size:14px}
+.color input[type=color]{width:42px;height:32px;padding:0;border:1px solid #ccc;border-radius:8px;background:none}
+.fieldrow{display:flex;gap:10px;align-items:center}
+.fieldrow input:not([type=checkbox]){flex:1}
+.hostav{background:var(--lv-primary,#ff2d55);color:var(--lv-primary-text,#fff)}

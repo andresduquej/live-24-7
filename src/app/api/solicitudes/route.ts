@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
+import { NextResponse, after } from "next/server";
+import { pixelCookies, sendPurchase } from "@/server/conversions";
+import { createHash, randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
 import { quote, validateItems } from "@/lib/pricing";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
@@ -48,16 +49,38 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
+    // Autorización de datos obligatoria (Ley 1581). El texto sale de la campaña, nunca del navegador.
+    if (body.consent !== true) {
+      return NextResponse.json({ message: "Debes autorizar el tratamiento de tus datos", errors: { consent: "Debes autorizar el tratamiento de tus datos" } }, { status: 422 });
+    }
+    const consentText = campaign.experience.form.consent.replaceAll("{marca}", campaign.brand);
+    const consent = {
+      text: consentText,
+      version: createHash("sha256").update(consentText).digest("hex").slice(0, 12),
+      at: new Date().toISOString(),
+    };
     const { items, error } = validateItems(p.options, q.qty, body.items);
     if (error) return NextResponse.json({ message: error, errors: { items: error } }, { status: 422 });
     const base = {
       ...order, requestId, campaignId: campaign.id, brandId: campaign.brandId,
-      priceCop: p.priceCop, quantity: q.qty, items, discountCop: q.discountCop, totalCop: q.totalCop,
+      priceCop: p.priceCop, quantity: q.qty, items, discountCop: q.discountCop, totalCop: q.totalCop, consent,
     };
     // Si el código aleatorio choca con uno existente, se genera otro (A-001 H-17).
     for (let attempt = 0; ; attempt++) {
       try {
         const { order: saved, created } = await store.createOrder({ ...base, code: newCode() });
+        // Conversión de compra por servidor, DESPUÉS de responder (no demora al comprador), una sola vez.
+        if (created) {
+          const px = campaign.experience.pixels;
+          const origin = process.env.APP_ORIGIN ?? "";
+          after(() =>
+            sendPurchase(px, {
+              eventId: requestId, orderCode: saved.code, valueCop: saved.totalCop, contentName: p.name, quantity: saved.quantity,
+              phone: order.telefono, email: order.correo, city: order.municipio, url: `${origin}/v/${campaign.slug}`,
+              ip: clientIp(req), userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300), cookies: pixelCookies(req.headers.get("cookie")),
+            }).then(() => undefined),
+          );
+        }
         return NextResponse.json(
           { code: saved.code, stored: store.kind === "supabase", quote: { ...q, qty: saved.quantity, totalCop: saved.totalCop } },
           { status: created ? 201 : 200 },

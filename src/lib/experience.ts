@@ -7,6 +7,43 @@ export type CtaAction = (typeof CTA_ACTIONS)[number];
 export const NOTIFY_ASK = ["email", "whatsapp", "both"] as const;
 export type NotifyAsk = (typeof NOTIFY_ASK)[number];
 
+export const FORM_LAYOUTS = ["two", "one"] as const;
+export type FormLayout = (typeof FORM_LAYOUTS)[number];
+export const FONTS = ["system", "inter", "poppins", "montserrat", "nunito", "playfair"] as const;
+export type FontKey = (typeof FONTS)[number];
+export const FONT_LABEL: Record<FontKey, string> = {
+  system: "Sistema (la del celular)", inter: "Inter", poppins: "Poppins", montserrat: "Montserrat", nunito: "Nunito", playfair: "Playfair Display",
+};
+export const FIELD_KEYS = ["nombres", "telefono", "departamento", "municipio", "direccion", "complemento", "correo"] as const;
+export type FieldKey = (typeof FIELD_KEYS)[number];
+/** Campos que se pueden ocultar (los demás son necesarios para el contra entrega). */
+export const OPTIONAL_FIELDS: FieldKey[] = ["complemento", "correo"];
+
+export type FormDesign = {
+  layout: FormLayout;
+  font: FontKey;
+  colors: { primary: string; primaryText: string; background: string; text: string };
+  radius: number;
+  title: string;
+  offerTitle: string;
+  continueLabel: string;
+  submitLabel: string;
+  fields: Record<FieldKey, { label: string; show: boolean }>;
+  /** Autorización de datos del pedido (Ley 1581). {marca} = nombre de la marca. */
+  consent: string;
+  policyUrl: string;
+  thanks: { title: string; message: string; whatsappLabel: string; showWhatsapp: boolean };
+};
+
+/** IDs públicos de píxeles (los tokens de servidor van en ~/.config/live247, nunca aquí). */
+export type Pixels = { meta: string; tiktok: string; ga4: string; adsConversion: string };
+export const PIXEL_RE: Record<keyof Pixels, RegExp> = {
+  meta: /^\d{10,20}$/,
+  tiktok: /^[A-Z0-9]{10,30}$/,
+  ga4: /^G-[A-Z0-9]{4,15}$/,
+  adsConversion: /^AW-\d{6,15}\/[A-Za-z0-9_-]{4,40}$/,
+};
+
 export type Experience = {
   /** Nombre genérico de quien ve. "#" se reemplaza por un número de 3 dígitos. */
   viewerName: string;
@@ -28,10 +65,45 @@ export type Experience = {
   };
   /** Etiqueta "Repetición" visible sobre el video. */
   replayBadge: boolean;
+  form: FormDesign;
+  pixels: Pixels;
 };
 
 export const DEFAULT_CONSENT =
   "Autorizo a la tienda a usar mis datos para avisarme de próximos lives y ofertas, según la Ley 1581 de 2012. Puedo pedir que me borren cuando quiera.";
+
+export const DEFAULT_ORDER_CONSENT =
+  "Autorizo a {marca} a tratar mis datos para gestionar y entregar mi pedido, según su política de tratamiento de datos (Ley 1581 de 2012).";
+
+export function defaultForm(): FormDesign {
+  return {
+    layout: "two",
+    font: "system",
+    colors: { primary: "#ff2d55", primaryText: "#ffffff", background: "#ffffff", text: "#111111" },
+    radius: 12,
+    title: "Completa tu pedido",
+    offerTitle: "Elige tu oferta",
+    continueLabel: "Continuar →",
+    submitLabel: "Confirmar pedido",
+    fields: {
+      nombres: { label: "Nombres completos", show: true },
+      telefono: { label: "Número de celular (WhatsApp)", show: true },
+      departamento: { label: "Departamento", show: true },
+      municipio: { label: "Municipio", show: true },
+      direccion: { label: "Dirección", show: true },
+      complemento: { label: "Complemento (apto, barrio…) — opcional", show: true },
+      correo: { label: "Correo electrónico — opcional", show: true },
+    },
+    consent: DEFAULT_ORDER_CONSENT,
+    policyUrl: "",
+    thanks: {
+      title: "¡Gracias por tu pedido! 🎉",
+      message: "Tu código es {codigo}. Pagas {total} al recibir. Te contactaremos por WhatsApp para confirmar el envío.",
+      whatsappLabel: "Enviar mi pedido por WhatsApp",
+      showWhatsapp: true,
+    },
+  };
+}
 
 export function defaultExperience(): Experience {
   return {
@@ -51,6 +123,8 @@ export function defaultExperience(): Experience {
       notify: { enabled: true, label: "🔔 Avísame del próximo live", ask: "both", consent: DEFAULT_CONSENT },
     },
     replayBadge: false,
+    form: defaultForm(),
+    pixels: { meta: "", tiktok: "", ga4: "", adsConversion: "" },
   };
 }
 
@@ -112,7 +186,71 @@ export function normalizeExperience(raw: unknown): Experience {
       },
     },
     replayBadge: bool(r.replayBadge, d.replayBadge),
+    form: normalizeForm(r.form),
+    pixels: normalizePixels(r.pixels),
   };
+}
+
+export function normalizePixels(raw: unknown): Pixels {
+  const r = obj(raw);
+  const one = (k: keyof Pixels) => {
+    const v = typeof r[k] === "string" ? (r[k] as string).trim() : "";
+    const val = k === "tiktok" || k === "ga4" ? v.toUpperCase() : v;
+    return PIXEL_RE[k].test(val) ? val : "";
+  };
+  return { meta: one("meta"), tiktok: one("tiktok"), ga4: one("ga4"), adsConversion: one("adsConversion") };
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const color = (v: unknown, fallback: string) => (typeof v === "string" && HEX.test(v.trim()) ? v.trim().toLowerCase() : fallback);
+
+export function normalizeForm(raw: unknown): FormDesign {
+  const d = defaultForm();
+  const r = obj(raw), c = obj(r.colors), f = obj(r.fields), t = obj(r.thanks);
+  const radius = Number(r.radius);
+  const fields = {} as FormDesign["fields"];
+  for (const k of FIELD_KEYS) {
+    const x = obj(f[k]);
+    fields[k] = {
+      label: text(x.label, d.fields[k].label, 60) || d.fields[k].label,
+      show: OPTIONAL_FIELDS.includes(k) ? bool(x.show, true) : true,
+    };
+  }
+  const consent = text(r.consent, d.consent, 600);
+  return {
+    layout: pick(r.layout, FORM_LAYOUTS, d.layout),
+    font: pick(r.font, FONTS, d.font),
+    colors: {
+      primary: color(c.primary, d.colors.primary),
+      primaryText: color(c.primaryText, d.colors.primaryText),
+      background: color(c.background, d.colors.background),
+      text: color(c.text, d.colors.text),
+    },
+    radius: Number.isFinite(radius) ? Math.min(28, Math.max(0, Math.round(radius))) : d.radius,
+    title: text(r.title, d.title, 60) || d.title,
+    offerTitle: text(r.offerTitle, d.offerTitle, 60) || d.offerTitle,
+    continueLabel: text(r.continueLabel, d.continueLabel, 30) || d.continueLabel,
+    submitLabel: text(r.submitLabel, d.submitLabel, 40) || d.submitLabel,
+    fields,
+    consent: Array.from(consent).length >= 10 ? consent : d.consent,
+    policyUrl: safeUrl(r.policyUrl),
+    thanks: {
+      title: text(t.title, d.thanks.title, 80) || d.thanks.title,
+      message: text(t.message, d.thanks.message, 300) || d.thanks.message,
+      whatsappLabel: text(t.whatsappLabel, d.thanks.whatsappLabel, 40) || d.thanks.whatsappLabel,
+      showWhatsapp: bool(t.showWhatsapp, d.thanks.showWhatsapp),
+    },
+  };
+}
+
+/** Contraste mínimo legible entre dos colores (WCAG ~3:1 para botones grandes). */
+export function contrast(a: string, b: string): number {
+  const lum = (h: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
 }
 
 /** Errores para el editor: URLs escritas que no son https válidas (la normalización las vaciaría). */
@@ -127,6 +265,20 @@ export function validateExperience(raw: unknown): Record<string, string> {
   check("storeUrl", end.storeUrl);
   check("visitUrl", end.visitUrl);
   if (cta.action === "url" && !safeUrl(cta.url)) e.ctaUrl ??= "El botón abre un enlace: escribe la dirección https://";
+  const px = obj(r.pixels);
+  for (const k of Object.keys(PIXEL_RE) as (keyof Pixels)[]) {
+    const v = typeof px[k] === "string" ? (px[k] as string).trim() : "";
+    if (v && !normalizePixels({ [k]: v })[k]) e.pixels = `ID de ${({ meta: "Meta", tiktok: "TikTok", ga4: "Google Analytics", adsConversion: "Google Ads" } as const)[k]} no válido`;
+  }
+  const fm = obj(r.form), fc = obj(fm.colors);
+  check("policyUrl", fm.policyUrl);
+  for (const k of ["primary", "primaryText", "background", "text"]) {
+    const v = fc[k];
+    if (typeof v === "string" && v.trim() && !HEX.test(v.trim())) e.formColors = "Colores en formato #RRGGBB";
+  }
+  const nf = normalizeForm(fm);
+  if (!e.formColors && contrast(nf.colors.primary, nf.colors.primaryText) < 3) e.formColors = "El texto del botón casi no se lee sobre su color";
+  else if (!e.formColors && contrast(nf.colors.background, nf.colors.text) < 4.5) e.formColors = "El texto casi no se lee sobre el fondo";
   const n = obj(end.notify);
   if (typeof n.consent === "string" && n.consent.trim() && Array.from(text(n.consent, "", 600)).length < 10)
     e.consent = "El texto de autorización debe tener al menos 10 caracteres";

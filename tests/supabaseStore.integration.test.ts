@@ -6,6 +6,7 @@ import { CodeConflictError, createSupabaseStore } from "../src/server/supabaseSt
 
 const url = process.env.TEST_REST_URL;
 const opts = { skip: !url && "TEST_REST_URL no definido" };
+const CONSENT = { text: "Autorizo el tratamiento de mis datos (prueba)", version: "0123456789ab", at: new Date().toISOString() };
 
 test("campaña publicada con producto, marca y comentarios ordenados", opts, async () => {
   const s = createSupabaseStore({ restUrl: url!, key: "local" });
@@ -24,7 +25,7 @@ test("pedido idempotente, listado paginado y cambio de estado", opts, async () =
   const order = {
     requestId, code: "LV-" + requestId.slice(0, 8).toUpperCase(), campaignId: c.id, brandId: c.brandId,
     priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567",
-    departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 10 # 20-30", complemento: "", correo: "",
+    departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 10 # 20-30", complemento: "", correo: "", consent: CONSENT,
   };
   const a = await s.createOrder(order);
   const b = await s.createOrder(order);
@@ -60,7 +61,7 @@ test("código repetido → CodeConflictError (H-17)", opts, async () => {
   const c = (await s.getPublishedCampaign("demo-bebes"))!;
   const base = {
     campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez",
-    telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
+    telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", consent: CONSENT,
   };
   const code = "LV-T" + randomUUID().slice(0, 6).toUpperCase();
   await s.createOrder({ ...base, requestId: randomUUID(), code });
@@ -94,7 +95,7 @@ test("cambio de estado queda en el historial y actualiza updated_at (H-09/H-21)"
   const { order } = await s.createOrder({
     requestId: randomUUID(), code: "LV-H" + randomUUID().slice(0, 6).toUpperCase(), campaignId: c.id, brandId: c.brandId,
     priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia",
-    municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
+    municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", consent: CONSENT,
   });
   assert.equal(await s.setOrderStatus(order.id, "despachado"), true);
   const hist = (await (await rest(`order_status_changes?order_id=eq.${order.id}&select=from_status,to_status`)).json()) as unknown[];
@@ -114,8 +115,8 @@ test("purge_old_data anonimiza también pedidos abiertos viejos (A-003 A3-04) y 
     execFileSync("docker", ["exec", "-i", (process.env.TEST_PG_CONTAINER ?? "live247-pg"), "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
   const out = sql(`
     begin;
-    insert into orders (code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, request_id, created_at)
-    select 'PURGEA3', c.id, c.brand_id, 'x', 1000, 'Ana Real', '3001234567', 'Valle del Cauca', 'Cali', 'Calle 1', gen_random_uuid(), now() - interval '800 days'
+    insert into orders (code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, request_id, created_at, consent_text, consent_version, consent_at)
+    select 'PURGEA3', c.id, c.brand_id, 'x', 1000, 'Ana Real', '3001234567', 'Valle del Cauca', 'Cali', 'Calle 1', gen_random_uuid(), now() - interval '800 days', 'Autorizo el tratamiento de mis datos', '0123456789ab', now()
       from campaigns c limit 1;
     select purge_old_data() is not null;
     select nombres || '|' || status from orders where code = 'PURGEA3';
@@ -218,7 +219,7 @@ test("pack: pedido con paquete y variantes; la base rechaza totales incoherentes
   const c = (await s.getPublishedCampaign("demo-bebes"))!;
   const base = {
     code: "LV-PK" + Date.now().toString(36).toUpperCase(), campaignId: c.id, brandId: c.brandId, producto: "Camiseta", priceCop: 23000,
-    nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Cra 1 # 2-3", complemento: "", correo: "",
+    nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Cra 1 # 2-3", complemento: "", correo: "", consent: CONSENT,
   };
   const items = [{ size: "SM", color: "Negro" }, { size: "LXL", color: "Blanco" }, { size: "SM", color: "Blanco" }];
   const { order } = await s.createOrder({ ...base, requestId: randomUUID(), quantity: 3, items, discountCop: 9000, totalCop: 60000 });
@@ -231,11 +232,23 @@ test("pack: pedido con paquete y variantes; la base rechaza totales incoherentes
 test("A-009: la base rechaza variantes basura y descuentos fuera de paquete", opts, async () => {
   const { execFileSync } = await import("node:child_process");
   const sql = (q: string) => execFileSync("docker", ["exec", "-i", process.env.TEST_PG_CONTAINER ?? "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q, stdio: "pipe" }).toString().trim();
-  const ins = (cols: string) => `begin; insert into orders (request_id, code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, ${cols.split("|")[0]})
-    select gen_random_uuid(), 'LV-A9'||floor(random()*1e9)::text, c.id, c.brand_id, 'x', 23000, 'Ana Pérez', '3001234567', 'Antioquia', 'Medellín', 'Cra 1 # 2-3', ${cols.split("|")[1]} from campaigns c limit 1; rollback;`;
+  const ins = (cols: string) => `begin; insert into orders (request_id, code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, consent_text, consent_version, consent_at, ${cols.split("|")[0]})
+    select gen_random_uuid(), 'LV-A9'||floor(random()*1e9)::text, c.id, c.brand_id, 'x', 23000, 'Ana Pérez', '3001234567', 'Antioquia', 'Medellín', 'Cra 1 # 2-3', 'Autorizo el tratamiento de mis datos', '0123456789ab', now(), ${cols.split("|")[1]} from campaigns c limit 1; rollback;`;
   assert.throws(() => sql(ins(`quantity, items|3, '[1, "=HYPERLINK(1)", {}]'`)));
   assert.throws(() => sql(ins(`quantity, items, discount_cop|3, '[]', 69000`)));       // total 0: nunca gratis
   assert.throws(() => sql(ins(`quantity, discount_cop|1, 1000`)));                     // descuento sin paquete
   assert.throws(() => sql(ins(`quantity, items|1, '[{"size":"SM","color":"Negro","x":1}]'`)));
   sql(ins(`quantity, items, discount_cop|3, '[{"size":"SM","color":"Negro"},{"size":"","color":"Blanco"},{"size":"LXL","color":""}]', 9000`));
+});
+
+test("C-1: la base exige la autorización de datos en pedidos nuevos", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const base = {
+    campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567",
+    departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
+  };
+  await assert.rejects(s.createOrder({ ...base, requestId: randomUUID(), code: "LV-C" + randomUUID().slice(0, 6) }));
+  const { order } = await s.createOrder({ ...base, requestId: randomUUID(), code: "LV-D" + randomUUID().slice(0, 6), consent: CONSENT });
+  assert.ok(order.id);
 });

@@ -11,7 +11,7 @@ import {
   type DraftErrors,
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
-import type { Experience } from "@/lib/experience";
+import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, type Experience } from "@/lib/experience";
 import { formatTiers, parseTiers, splitList, validateOptions } from "@/lib/pricing";
 
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
@@ -317,6 +317,76 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
             </label>
           </>
         )}
+      </fieldset>
+
+      <fieldset>
+        <legend>Formulario de pedido</legend>
+        <label>
+          Diseño
+          <select value={x.form.layout} onChange={(e) => setExp("form.layout", e.target.value)}>
+            <option value="two">Dos pasos: 1) la oferta 2) los datos</option>
+            <option value="one">Un solo paso: oferta y datos abajo</option>
+          </select>
+        </label>
+        <label>
+          Fuente
+          <select value={x.form.font} onChange={(e) => setExp("form.font", e.target.value)}>
+            {FONTS.map((f) => <option key={f} value={f}>{FONT_LABEL[f]}</option>)}
+          </select>
+        </label>
+        <div className="colors">
+          {([["primary", "Botones"], ["primaryText", "Texto de botones"], ["background", "Fondo"], ["text", "Texto"]] as const).map(([k, l]) => (
+            <label key={k} className="color">
+              <input type="color" value={x.form.colors[k]} onChange={(e) => setExp(`form.colors.${k}`, e.target.value)} />
+              {l}
+            </label>
+          ))}
+        </div>
+        {err("formColors")}
+        <label>
+          Redondeo de botones y campos: {x.form.radius}px
+          <input type="range" min={0} max={28} value={x.form.radius} onChange={(e) => setExp("form.radius", Number(e.target.value))} />
+        </label>
+        {txt("Título de la oferta", "form.offerTitle", x.form.offerTitle)}
+        {txt("Título de los datos", "form.title", x.form.title)}
+        {txt("Botón continuar", "form.continueLabel", x.form.continueLabel)}
+        {txt("Botón confirmar", "form.submitLabel", x.form.submitLabel, { hint: "Al lado se muestra el total" })}
+        <p className="hint"><strong>Campos</strong> (etiqueta · los de dirección y contacto son obligatorios para contra entrega)</p>
+        {FIELD_KEYS.map((k) => (
+          <div key={k} className="fieldrow">
+            <input value={x.form.fields[k].label} onChange={(e) => setExp(`form.fields.${k}.label`, e.target.value)} aria-label={`Etiqueta ${k}`} />
+            {OPTIONAL_FIELDS.includes(k) && (
+              <label className="check">
+                <input type="checkbox" checked={x.form.fields[k].show} onChange={(e) => setExp(`form.fields.${k}.show`, e.target.checked)} />
+                Mostrar
+              </label>
+            )}
+          </div>
+        ))}
+        <label>
+          Autorización de datos (Ley 1581) <small>{"{marca}"} = nombre de la marca</small>
+          <textarea rows={3} value={x.form.consent} onChange={(e) => setExp("form.consent", e.target.value)} />
+        </label>
+        {txt("Enlace a la política de datos", "form.policyUrl", x.form.policyUrl, { placeholder: "https://…", errKey: "policyUrl" })}
+        <p className="hint"><strong>Página de gracias</strong> · {"{codigo}"}, {"{total}"} y {"{marca}"} se reemplazan solos</p>
+        {txt("Título", "form.thanks.title", x.form.thanks.title)}
+        <label>
+          Mensaje
+          <textarea rows={2} value={x.form.thanks.message} onChange={(e) => setExp("form.thanks.message", e.target.value)} />
+        </label>
+        {chk("Botón para enviar el pedido por WhatsApp", "form.thanks.showWhatsapp", x.form.thanks.showWhatsapp)}
+        {x.form.thanks.showWhatsapp && txt("Texto del botón", "form.thanks.whatsappLabel", x.form.thanks.whatsappLabel)}
+      </fieldset>
+
+      <fieldset>
+        <legend>Píxeles y conversiones</legend>
+        <p className="hint">Se registran: vista del producto, inicio del pedido, contacto, «Avísame» y compra con su valor. Los usuarios simulados nunca cuentan.</p>
+        {txt("Meta (Facebook / Instagram): ID del píxel", "pixels.meta", x.pixels.meta, { placeholder: "123456789012345" })}
+        {txt("TikTok: código del píxel", "pixels.tiktok", x.pixels.tiktok, { placeholder: "C1A2B3C4D5E6F7G8H9I0" })}
+        {txt("Google Analytics 4: ID de medición", "pixels.ga4", x.pixels.ga4, { placeholder: "G-XXXXXXXXXX" })}
+        {txt("Google Ads: conversión de compra", "pixels.adsConversion", x.pixels.adsConversion, { placeholder: "AW-123456789/AbCdEfGh" })}
+        {err("pixels")}
+        <p className="hint">La API de conversiones (envío desde el servidor) se activa sola cuando el token de ese píxel está en la configuración del servidor. Los tokens nunca se escriben aquí.</p>
       </fieldset>
 
       {message && <p className={message.ok ? "ok" : "err"} role="status">{message.text}</p>}

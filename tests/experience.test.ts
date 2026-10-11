@@ -98,3 +98,40 @@ test("A-008: emojis cuentan como en la base, sin marcas de dirección, URLs larg
   assert.match(validateExperience({ end: { storeUrl: long } }).storeUrl ?? "", /demasiado largo/);
   assert.equal(Array.from(normalizeExperience({ hostName: "😀".repeat(50) }).hostName).length, 40);
 });
+
+test("formulario: diseño normalizado (colores, fuente, campos obligatorios, contraste)", async () => {
+  const { normalizeForm, contrast, normalizePixels } = await import("../src/lib/experience.ts");
+  const f = normalizeForm({ layout: "tres", font: "comic", colors: { primary: "red", text: "#00FF00" }, radius: 99, fields: { nombres: { show: false, label: "Tu nombre" }, correo: { show: false } } });
+  assert.equal(f.layout, "two");
+  assert.equal(f.font, "system");
+  assert.equal(f.colors.primary, "#ff2d55");
+  assert.equal(f.colors.text, "#00ff00");
+  assert.equal(f.radius, 28);
+  assert.deepEqual(f.fields.nombres, { label: "Tu nombre", show: true }); // obligatorio: no se puede ocultar
+  assert.equal(f.fields.correo.show, false);
+  assert.ok(contrast("#ffffff", "#000000") > 20);
+  assert.ok(validateExperience({ form: { colors: { primary: "#ffffff", primaryText: "#fefefe" } } }).formColors);
+  assert.deepEqual(normalizePixels({ meta: "123456789012345", tiktok: "c1a2b3c4d5e6f7g8h9i0", ga4: "g-abc123", adsConversion: "AW-123/x", extra: 1 }),
+    { meta: "123456789012345", tiktok: "C1A2B3C4D5E6F7G8H9I0", ga4: "G-ABC123", adsConversion: "" });
+});
+
+test("conversiones del servidor: datos cifrados, mismo event_id y sin token no se envía nada", async () => {
+  const { buildPayloads, sendPurchase, pixelCookies } = await import("../src/server/conversions.ts");
+  const px = { meta: "123456789012345", tiktok: "C1A2B3C4D5E6F7G8H9I0", ga4: "G-ABC123", adsConversion: "" };
+  const conv = { eventId: "ev-1", orderCode: "LV-1", valueCop: 60000, contentName: "Camiseta", quantity: 3, phone: "3001234567", email: "Ana@X.co",
+    city: "Medellín", url: "https://live.x.co/v/a", ip: "1.2.3.4", userAgent: "UA", cookies: pixelCookies("_fbp=fb.1.1.2; _ttp=abc; _ga=GA1.1.111.222") };
+  const b = buildPayloads(px, conv, 1_700_000_000_000);
+  const raw = JSON.stringify(b);
+  assert.ok(!raw.includes("3001234567") && !raw.toLowerCase().includes("ana@x.co")); // nunca en claro
+  assert.equal(b.meta.data[0].event_id, "ev-1");
+  assert.equal(b.tiktok.data[0].event_id, "ev-1");
+  assert.equal(b.meta.data[0].user_data.fbp, "fb.1.1.2");
+  assert.equal(b.ga4.client_id, "111.222");
+  const calls: string[] = [];
+  const f = (async (u: string, init: RequestInit) => { calls.push(u + " " + String(init.body).includes("access_token")); return new Response("{}", { status: 200 }); }) as unknown as typeof fetch;
+  assert.deepEqual(await sendPurchase(px, conv, { fetch: f, env: {} }), []); // sin tokens: nada
+  const r = await sendPurchase(px, conv, { fetch: f, env: { CAPI_META_123456789012345: "t1", CAPI_TIKTOK_C1A2B3C4D5E6F7G8H9I0: "t2", MP_GA4_G_ABC123: "t3" } });
+  assert.deepEqual(r.map((x) => x[0]).sort(), ["ga4", "meta", "tiktok"]);
+  assert.ok(calls.some((c) => c.startsWith("https://graph.facebook.com/v21.0/123456789012345/events true")));
+  assert.ok(calls.every((c) => !c.split(" ")[0].includes("t1"))); // el token de Meta no va en la URL
+});
