@@ -27,6 +27,20 @@ function seed(): CampaignDraft[] {
   ];
 }
 
+/** Igual que campaign_metrics: solo sesiones con 'play' y tope de tiempo real transcurrido + 60 s. */
+function watchedMinutes(evs: (NewEvent & { at: number })[]): number {
+  const bySession = new Map<string, (NewEvent & { at: number })[]>();
+  for (const e of evs) bySession.set(e.sessionId, [...(bySession.get(e.sessionId) ?? []), e]);
+  let seconds = 0;
+  for (const list of bySession.values()) {
+    if (!list.some((e) => e.type === "play")) continue;
+    const watched = list.filter((e) => e.type === "watch").reduce((a, e) => a + (e.atSecond ?? 0), 0);
+    const span = (Math.max(...list.map((e) => e.at)) - Math.min(...list.map((e) => e.at))) / 1000 + 60;
+    seconds += Math.min(watched, span);
+  }
+  return Math.round((seconds / 60) * 10) / 10;
+}
+
 export function createMemoryStore(): Store & { events: NewEvent[] } {
   const orders: StoredOrder[] = [];
   const attempts = new Map<string, number[]>();
@@ -99,10 +113,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
           status: d.status,
           visitas: new Set(recent.filter((e) => e.campaignId === d.id).map((e) => e.sessionId)).size,
           reproducciones: uniq(d.id!, "play"),
-          minutos:
-            Math.round(
-              (recent.filter((e) => e.campaignId === d.id && e.type === "watch").reduce((a, e) => a + (e.atSecond ?? 0), 0) / 60) * 10,
-            ) / 10,
+          minutos: watchedMinutes(recent.filter((e) => e.campaignId === d.id)),
           finalizaron: uniq(d.id!, "ended"),
           clicTienda: uniq(d.id!, "store_click"),
           formularios: uniq(d.id!, "form_submit"),

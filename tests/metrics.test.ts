@@ -75,4 +75,18 @@ test("métricas en BD: embudo, minutos y pedidos; 'watch' fuera de 1–60 lo rec
   expectFunnel(m);
   assert.equal(m.pedidos, 0);
   await assert.rejects(s.recordEvent({ campaignId: id, sessionId: randomUUID(), type: "watch", atSecond: 500 }));
+  // A-005 M-01: 20 × 60 s enviados en milisegundos → como mucho 60 s (tiempo real + 60 s)
+  const bot = randomUUID();
+  await s.recordEvent({ campaignId: id, sessionId: bot, type: "play", atSecond: 0 });
+  for (let i = 0; i < 20; i++) await s.recordEvent({ campaignId: id, sessionId: bot, type: "watch", atSecond: 60 });
+  // Sin 'play' no cuenta minutos
+  const noPlay = randomUUID();
+  for (let i = 0; i < 5; i++) await s.recordEvent({ campaignId: id, sessionId: noPlay, type: "watch", atSecond: 60 });
+  const m2 = (await s.campaignMetrics(new Date(Date.now() - 86_400_000))).find((x) => x.campaignId === id)!;
+  assert.equal(m2.minutos, 2.5); // 1,5 + 1 (tope del bot)
+  // Limpieza (A-005 M-08)
+  const { execFileSync } = await import("node:child_process");
+  execFileSync("docker", ["exec", "-i", "live247-pg", "psql", "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1"], {
+    input: `delete from campaigns where id = '${id}'; delete from products p where not exists (select 1 from campaigns c where c.product_id = p.id) and name = 'Producto métricas'; delete from brands b where name = 'Métricas' and not exists (select 1 from campaigns c where c.brand_id = b.id);`,
+  });
 });

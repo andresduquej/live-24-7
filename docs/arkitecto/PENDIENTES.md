@@ -18,3 +18,5 @@
 | P-21 | Confirmar plazos de conservación (intentos 1 d, eventos 180 d, anonimizar pedidos cerrados a 365 d) y programar `purge_old_data()` a diario. | A7 / Ley 1581 | Andrés → Arkitecto |
 | P-22 | Al desplegar: `TRUSTED_PROXY=vercel`, `APP_ORIGIN=https://live.andresduquelabs.com`, `IP_HASH_SALT`. | Seguridad | Arkitecto |
 | P-23 | Antes de producción: tope de login persistente (BD) y revocación de sesiones compartida entre instancias (A3-10, A3-03) | Arkitecto | ⏳ |
+| P-24 | Agregados diarios de métricas si se superan ~250 mil eventos/mes (hoy 90 d con 1 M eventos = 2,7 s, con caché de 60 s). | Rendimiento | Arkitecto |
+| P-25 | Mencionar la cookie técnica de medición (`lv_s`) en el aviso de privacidad de las landings (Ley 1581). | Aviso legal | Andrés |

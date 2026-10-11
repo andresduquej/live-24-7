@@ -123,3 +123,14 @@ test("login: reserva síncrona y devolución al acertar (A-003 A3-01, A-004)", a
   assert.equal(reserve(k, 10, 60_000), true);
   assert.equal(reserve(k, 10, 60_000), false);
 });
+
+test("sesión de medición: emitida por el servidor, firmada y con vencimiento (A-005 M-01)", async () => {
+  const { issueEventSession, readEventSession } = await import("../src/server/eventSession.ts");
+  const s = issueEventSession();
+  assert.equal(readEventSession(s.token), s.id);
+  assert.equal(readEventSession(s.token.replace(/.$/, (c) => (c === "A" ? "B" : "A"))), null);
+  const [, issued, sig] = s.token.split(".");
+  assert.equal(readEventSession(`00000000-0000-4000-8000-000000000000.${issued}.${sig}`), null); // id inventado
+  assert.equal(readEventSession(s.token, Date.now() + 13 * 3600_000), null); // vencida
+  assert.equal(readEventSession(undefined), null);
+});

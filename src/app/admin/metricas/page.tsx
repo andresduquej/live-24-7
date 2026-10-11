@@ -66,14 +66,24 @@ function Funnel({ m }: { m: CampaignMetrics }) {
   );
 }
 
+// Caché corta por periodo (A-005 M-02): recargar el panel no repite la consulta cada vez.
+const cache = new Map<Range, { at: number; data: CampaignMetrics[] }>();
+async function cachedMetrics(range: Range, since: Date): Promise<CampaignMetrics[]> {
+  const hit = cache.get(range);
+  if (hit && Date.now() - hit.at < 60_000) return hit.data;
+  const data = await getStore().campaignMetrics(since);
+  cache.set(range, { at: Date.now(), data });
+  return data;
+}
+
 export default async function Metrics({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
   if (!(await isAdmin())) redirect("/admin/login");
   const { r } = await searchParams;
-  const range: Range = r && r in RANGES ? (r as Range) : "7";
+  const range: Range = r && Object.hasOwn(RANGES, r) ? (r as Range) : "7"; // A-005 M-05
   const since = new Date(Date.now() - Number(range) * 86_400_000);
   let list: CampaignMetrics[];
   try {
-    list = await getStore().campaignMetrics(since);
+    list = await cachedMetrics(range, since);
   } catch {
     return (
       <main className="store admin">
@@ -95,10 +105,10 @@ export default async function Metrics({ searchParams }: { searchParams: Promise<
           </a>
         ))}
       </nav>
-      <p className="hint">Personas únicas (por sesión) en cada paso. Los comentarios programados de la marca no cuentan como actividad.</p>
+      <p className="hint">Sesiones únicas del navegador en cada paso (datos con hasta 1 minuto de retraso). Los comentarios programados de la marca no cuentan como actividad.</p>
       {list.length > 1 && (
         <section className="metric">
-          <h2>Todas las campañas</h2>
+          <h2>Todas las campañas <small>(suma de sesiones por campaña)</small></h2>
           <Funnel m={total(list)} />
         </section>
       )}
