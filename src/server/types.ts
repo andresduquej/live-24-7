@@ -1,6 +1,7 @@
 // Tipos compartidos por la capa de datos.
 import type { Campaign } from "../lib/campaigns.ts";
 import type { OrderInput } from "../lib/order.ts";
+import type { CampaignDraft, CampaignSummary } from "../lib/campaignDraft.ts";
 
 export const ORDER_STATUSES = [
   "capturado",
@@ -45,4 +46,11 @@ export interface Store {
   recordEvent(event: NewEvent): Promise<void>;
   listOrders(page: number, pageSize: number): Promise<OrderPage>;
   setOrderStatus(id: string, status: OrderStatus): Promise<boolean>;
+  // Editor de campañas (solo panel)
+  listCampaigns(): Promise<CampaignSummary[]>;
+  getCampaignDraft(id: string): Promise<CampaignDraft | null>;
+  /** Guarda todo de forma atómica y devuelve el id. Lanza SlugTakenError si el enlace ya existe. */
+  saveCampaign(draft: CampaignDraft): Promise<string>;
 }
+
+export class SlugTakenError extends Error {}

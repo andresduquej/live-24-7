@@ -1,5 +1,7 @@
 // Implementación sobre la API REST de Supabase (PostgREST) con la secret key.
 // Solo se usa en el servidor. Sin dependencias: fetch nativo.
+import { SlugTakenError } from "./types.ts";
+import type { CampaignDraft, CampaignStatus, CampaignSummary } from "../lib/campaignDraft.ts";
 import type {
   NewEvent,
   NewOrder,
@@ -161,6 +163,84 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       });
       const rows = await json<Row[]>(res, "estado");
       return rows.length === 1;
+    },
+      async listCampaigns(): Promise<CampaignSummary[]> {
+      const rows = await json<Row[]>(
+        await call("campaigns?select=id,slug,internal_name,status,brands(name),products(name,price_cop)&order=created_at.desc&limit=500"),
+        "campañas",
+      );
+      return rows.map((r) => ({
+        id: String(r.id),
+        slug: String(r.slug),
+        internalName: String(r.internal_name),
+        status: r.status as CampaignStatus,
+        brand: String((r.brands as Row).name),
+        product: String((r.products as Row).name),
+        priceCop: Number((r.products as Row).price_cop),
+      }));
+    },
+
+    async getCampaignDraft(id): Promise<CampaignDraft | null> {
+      const rows = await json<Row[]>(
+        await call(
+          `campaigns?id=eq.${encodeURIComponent(id)}&select=*,brands(id,name,whatsapp),products(id,name,description,price_cop,active),scheduled_comments(at_second,display_name,body)&limit=1`,
+        ),
+        "campaña",
+      );
+      const r = rows[0];
+      if (!r) return null;
+      const b = r.brands as Row;
+      const p = r.products as Row;
+      return {
+        id: String(r.id),
+        brand: { id: String(b.id), name: String(b.name), whatsapp: String(b.whatsapp ?? "") },
+        product: {
+          id: String(p.id),
+          name: String(p.name),
+          description: String(p.description ?? ""),
+          priceCop: Number(p.price_cop),
+          active: Boolean(p.active),
+        },
+        slug: String(r.slug),
+        internalName: String(r.internal_name),
+        muxPlaybackId: String(r.mux_playback_id ?? ""),
+        videoSrc: String(r.video_src ?? ""),
+        posterUrl: String(r.poster_url ?? ""),
+        startSeconds: Number(r.start_seconds) || 0,
+        showForm: Boolean(r.show_form),
+        showWhatsapp: Boolean(r.show_whatsapp),
+        status: r.status as CampaignStatus,
+        comments: ((r.scheduled_comments as Row[]) ?? [])
+          .map((c) => ({ t: Number(c.at_second), name: String(c.display_name), text: String(c.body) }))
+          .sort((a, b) => a.t - b.t),
+      };
+    },
+
+    async saveCampaign(d: CampaignDraft): Promise<string> {
+      const p = {
+        id: d.id ?? "",
+        brand: { id: d.brand.id ?? "", name: d.brand.name.trim(), whatsapp: d.brand.whatsapp },
+        product: {
+          id: d.product.id ?? "",
+          name: d.product.name.trim(),
+          description: d.product.description,
+          price_cop: d.product.priceCop,
+          active: d.product.active,
+        },
+        slug: d.slug,
+        internal_name: d.internalName.trim(),
+        mux_playback_id: d.muxPlaybackId,
+        video_src: d.videoSrc,
+        poster_url: d.posterUrl,
+        start_seconds: d.startSeconds,
+        show_form: d.showForm,
+        show_whatsapp: d.showWhatsapp,
+        status: d.status,
+        comments: d.comments.map((c) => ({ at_second: c.t, display_name: c.name, body: c.text })),
+      };
+      const res = await call("rpc/save_campaign", { method: "POST", body: JSON.stringify({ p }) });
+      if (res.status === 409) throw new SlugTakenError("enlace en uso");
+      return String(await json<string>(res, "guardar campaña"));
     },
   };
 }
