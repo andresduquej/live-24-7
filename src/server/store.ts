@@ -6,6 +6,8 @@ import type { Store } from "./types.ts";
 
 let store: Store | undefined;
 
+const isProd = () => process.env.NODE_ENV === "production";
+
 export function getStore(): Store {
   if (store) return store;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -14,7 +16,7 @@ export function getStore(): Store {
   if (restUrl && key) {
     store = createSupabaseStore({ restUrl, key });
   } else {
-    if (process.env.NODE_ENV === "production" && process.env.ALLOW_MEMORY_STORE !== "1") {
+    if (isProd() && process.env.ALLOW_MEMORY_STORE !== "1") {
       throw new Error("Falta configuración de Supabase en producción");
     }
     store = createMemoryStore();
@@ -22,12 +24,47 @@ export function getStore(): Store {
   return store;
 }
 
-/** Hash de la IP con sal: el límite funciona sin guardar la IP. */
+/** Hash de la IP con sal: el límite funciona sin guardar la IP. En producción la sal es obligatoria (H-08). */
 export function hashIp(ip: string): string {
-  const salt = process.env.IP_HASH_SALT || "dev-salt-no-usar-en-produccion";
-  return createHash("sha256").update(`${salt}:${ip}`).digest("hex");
+  const salt = process.env.IP_HASH_SALT;
+  if (!salt && isProd() && process.env.ALLOW_MEMORY_STORE !== "1") throw new Error("Falta IP_HASH_SALT en producción");
+  return createHash("sha256").update(`${salt || "dev-salt-no-usar-en-produccion"}:${ip}`).digest("hex");
 }
 
+/**
+ * IP del cliente según el proxy de confianza (A-001 H-01). Nunca el primer valor de x-forwarded-for,
+ * que lo decide el cliente.
+ * - TRUSTED_PROXY=vercel  → `x-real-ip` (Vercel la fija y sobrescribe; el cliente no puede falsificarla).
+ * - TRUSTED_PROXY=nginx   → último salto de `x-forwarded-for` (el que añadió nuestro proxy).
+ * - sin proxy (local)     → "local".
+ */
 export function clientIp(req: Request): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || req.headers.get("x-real-ip") || "local";
+  const mode = process.env.TRUSTED_PROXY;
+  if (mode === "vercel") return req.headers.get("x-real-ip")?.trim() || "desconocida";
+  if (mode === "nginx") {
+    const hops = (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    return hops.at(-1) || "desconocida";
+  }
+  return "local";
+}
+
+/** Lee el cuerpo con tope de tamaño (A-001 H-11). Devuelve null si excede. */
+export async function readBody(req: Request, maxBytes: number): Promise<string | null> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > maxBytes) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }

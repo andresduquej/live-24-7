@@ -16,22 +16,27 @@ up() {
       -p 127.0.0.1:$PG_PORT:5432 postgres:17-alpine >/dev/null
     for _ in $(seq 30); do docker exec "$PG" pg_isready -U postgres -q && break; sleep 1; done
     sleep 2
+    # Simula los roles de Supabase y sus permisos por defecto ANTES de la migración,
+    # para comprobar que la migración se los quita (A-001 H-14).
+    psql <<'SQL'
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+SQL
     psql < supabase/migrations/20261010000001_init.sql
     psql < supabase/seed.sql
     # Rol equivalente a service_role de Supabase (ignora RLS) y usuario de PostgREST.
     psql <<'SQL'
-create role svc_test nologin bypassrls;
-grant usage on schema public to svc_test;
-grant all on all tables in schema public to svc_test;
-grant usage on all sequences in schema public to svc_test;
 create role authenticator login noinherit password 'local';
-grant svc_test to authenticator;
+grant service_role, anon to authenticator;
 SQL
   fi
   if ! docker ps --format '{{.Names}}' | grep -qx "$REST"; then
     docker run -d --rm --name "$REST" --network "$NET" -p 127.0.0.1:$REST_PORT:3000 \
       -e PGRST_DB_URI="postgres://authenticator:local@$PG:5432/postgres" \
-      -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=svc_test -e PGRST_SERVER_PORT=3000 \
+      -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=service_role -e PGRST_SERVER_PORT=3000 \
       public.ecr.aws/supabase/postgrest:v14.12 >/dev/null
   fi
   for _ in $(seq 40); do
@@ -41,11 +46,25 @@ SQL
   echo "ERROR: PostgREST no respondió"; exit 1
 }
 
+check() {
+  # Los roles públicos no deben leer, escribir ni ejecutar nada (A-001 H-14).
+  local fails=0
+  for r in anon authenticated; do
+    for q in "select 1 from orders limit 1" "insert into events(campaign_id,session_id,type) values (gen_random_uuid(),gen_random_uuid(),'view')" "select allow_submit('x',1,1)" "select purge_old_data()"; do
+      if docker exec -i "$PG" psql -U postgres -q -c "set role $r; $q" >/dev/null 2>&1; then
+        echo "FALLO: $r pudo ejecutar: $q"; fails=$((fails+1))
+      fi
+    done
+  done
+  (( fails == 0 )) && echo "OK: anon/authenticated sin acceso (8/8 denegados)" || exit 1
+}
+
 down() { docker rm -f "$REST" "$PG" >/dev/null 2>&1 || true; echo "Detenida."; }
 
 case "${1:-up}" in
-  up) up ;;
+  up) up; check ;;
+  check) check ;;
   down) down ;;
-  reset) down; up ;;
-  *) echo "Uso: $0 up|down|reset"; exit 1 ;;
+  reset) down; up; check ;;
+  *) echo "Uso: $0 up|down|reset|check"; exit 1 ;;
 esac

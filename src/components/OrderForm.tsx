@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { DIVIPOLA, normalizeOrder, validateOrder, whatsappLink, type OrderErrors } from "@/lib/order";
+import { DIVIPOLA, municipioOptions, normalizeOrder, validateOrder, whatsappLink, type OrderErrors } from "@/lib/order";
 import { track } from "@/lib/track";
 
 type Props = { slug: string; product: string; whatsapp: string; showForm: boolean; showWhatsapp: boolean };
@@ -108,7 +108,7 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
             Municipio
             <select name="municipio" key={dpto} disabled={!dpto} aria-invalid={Boolean(errors.municipio)}>
               <option value="">{dpto ? "Elige…" : "Primero el departamento"}</option>
-              {(DIVIPOLA[dpto] ?? []).map((m) => <option key={m}>{m}</option>)}
+              {municipioOptions(dpto).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
             {errors.municipio && <span className="err">{errors.municipio}</span>}
           </label>

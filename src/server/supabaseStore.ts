@@ -13,6 +13,8 @@ import type {
 type Fetch = typeof fetch;
 
 export class StoreError extends Error {}
+/** El código de pedido aleatorio ya existe: generar otro y reintentar. */
+export class CodeConflictError extends StoreError {}
 
 type Row = Record<string, unknown>;
 
@@ -60,8 +62,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async getPublishedCampaign(slug) {
       const q =
         "campaigns?select=id,brand_id,slug,mux_playback_id,video_src,poster_url,start_seconds,show_form,show_whatsapp," +
-        "products(name,description,price_cop),brands(name,whatsapp),scheduled_comments(at_second,display_name,body)" +
-        `&slug=eq.${encodeURIComponent(slug)}&status=eq.published&limit=1`;
+        "products!inner(name,description,price_cop,active),brands(name,whatsapp),scheduled_comments(at_second,display_name,body)" +
+        `&slug=eq.${encodeURIComponent(slug)}&status=eq.published&products.active=eq.true&limit=1`;
       const rows = await json<Row[]>(await call(q), "campaña");
       const r = rows[0];
       if (!r) return null;
@@ -110,10 +112,11 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         body: JSON.stringify(body),
         prefer: "return=representation,resolution=ignore-duplicates",
       });
+      if (res.status === 409) throw new CodeConflictError("código de pedido repetido");
       const rows = await json<Row[]>(res, "crear pedido");
       if (rows[0]) return { order: toOrder(rows[0]), created: true };
       const again = await json<Row[]>(
-        await call(`orders?select=*&request_id=eq.${encodeURIComponent(o.requestId)}&limit=1`),
+        await call(`orders?select=*&request_id=eq.${encodeURIComponent(o.requestId)}&deleted_at=is.null&limit=1`),
         "leer pedido",
       );
       if (!again[0]) throw new StoreError("pedido no encontrado tras conflicto");
@@ -121,17 +124,12 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     },
 
     async allowSubmit(ipHash, max, windowMs) {
-      const since = new Date(Date.now() - windowMs).toISOString();
-      const res = await call(
-        `submit_attempts?select=ip_hash&ip_hash=eq.${encodeURIComponent(ipHash)}&created_at=gt.${encodeURIComponent(since)}`,
-        { method: "HEAD", prefer: "count=exact" },
-      );
-      if (!res.ok) throw new StoreError(`límite: HTTP ${res.status}`);
-      const total = Number((res.headers.get("content-range") ?? "*/0").split("/")[1]) || 0;
-      if (total >= max) return false;
-      const ins = await call("submit_attempts", { method: "POST", body: JSON.stringify({ ip_hash: ipHash }), prefer: "return=minimal" });
-      if (!ins.ok) throw new StoreError(`límite: HTTP ${ins.status}`);
-      return true;
+      // Una sola función en la base con bloqueo por IP: atómico bajo concurrencia (A-001 H-03).
+      const res = await call("rpc/allow_submit", {
+        method: "POST",
+        body: JSON.stringify({ p_ip_hash: ipHash, p_max: max, p_window_seconds: Math.ceil(windowMs / 1000) }),
+      });
+      return (await json<boolean>(res, "límite")) === true;
     },
 
     async recordEvent(e: NewEvent) {
@@ -145,7 +143,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
 
     async listOrders(page, pageSize): Promise<OrderPage> {
       const from = (page - 1) * pageSize;
-      const res = await call(`orders?select=*&deleted_at=is.null&order=created_at.desc`, {
+      const res = await call(`orders?select=*&deleted_at=is.null&order=created_at.desc,id.desc`, {
         prefer: "count=exact",
         headers: { range: `${from}-${from + pageSize - 1}`, "range-unit": "items" },
       });
@@ -158,7 +156,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async setOrderStatus(id, status) {
       const res = await call(`orders?id=eq.${encodeURIComponent(id)}&deleted_at=is.null`, {
         method: "PATCH",
-        body: JSON.stringify({ status, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ status }), // updated_at y el historial los pone el trigger
         prefer: "return=representation",
       });
       const rows = await json<Row[]>(res, "estado");

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createSupabaseStore } from "../src/server/supabaseStore.ts";
+import { CodeConflictError, createSupabaseStore } from "../src/server/supabaseStore.ts";
 
 const url = process.env.TEST_REST_URL;
 const opts = { skip: !url && "TEST_REST_URL no definido" };
@@ -48,9 +48,62 @@ test("límite persistente: 3 permitidos y el 4.º no", opts, async () => {
   assert.deepEqual(r, [true, true, true, false]);
 });
 
+test("límite atómico: 20 peticiones simultáneas con máximo 5 → exactamente 5 (H-03)", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const ip = "race-" + randomUUID();
+  const r = await Promise.all(Array.from({ length: 20 }, () => s.allowSubmit(ip, 5, 60_000)));
+  assert.equal(r.filter(Boolean).length, 5);
+});
+
+test("código repetido → CodeConflictError (H-17)", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const base = {
+    campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez",
+    telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
+  };
+  const code = "LV-T" + randomUUID().slice(0, 6).toUpperCase();
+  await s.createOrder({ ...base, requestId: randomUUID(), code });
+  await assert.rejects(s.createOrder({ ...base, requestId: randomUUID(), code }), CodeConflictError);
+});
+
 test("evento válido se guarda; tipo inválido lo rechaza la base", opts, async () => {
   const s = createSupabaseStore({ restUrl: url!, key: "local" });
   const c = (await s.getPublishedCampaign("demo-bebes"))!;
   await s.recordEvent({ campaignId: c.id, sessionId: randomUUID(), type: "play", atSecond: 3 });
   await assert.rejects(s.recordEvent({ campaignId: c.id, sessionId: randomUUID(), type: "hack" as never, atSecond: 0 }));
+});
+
+const rest = (path: string, init: RequestInit = {}) =>
+  fetch(`${url}/${path}`, { ...init, headers: { "content-type": "application/json", prefer: "return=representation", ...(init.headers as object) } });
+
+test("producto inactivo → la campaña no se ofrece (H-06)", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  await rest("products?name=eq.Kit%20de%20bienvenida%20para%20beb%C3%A9", { method: "PATCH", body: JSON.stringify({ active: false }) });
+  try {
+    assert.equal(await s.getPublishedCampaign("demo-bebes"), null);
+  } finally {
+    await rest("products?name=eq.Kit%20de%20bienvenida%20para%20beb%C3%A9", { method: "PATCH", body: JSON.stringify({ active: true }) });
+  }
+  assert.ok(await s.getPublishedCampaign("demo-bebes"));
+});
+
+test("cambio de estado queda en el historial y actualiza updated_at (H-09/H-21)", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const { order } = await s.createOrder({
+    requestId: randomUUID(), code: "LV-H" + randomUUID().slice(0, 6).toUpperCase(), campaignId: c.id, brandId: c.brandId,
+    priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia",
+    municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
+  });
+  assert.equal(await s.setOrderStatus(order.id, "despachado"), true);
+  const hist = (await (await rest(`order_status_changes?order_id=eq.${order.id}&select=from_status,to_status`)).json()) as unknown[];
+  assert.deepEqual(hist, [{ from_status: "capturado", to_status: "despachado" }]);
+});
+
+test("purga de datos responde con conteos (H-05)", opts, async () => {
+  const r = await rest("rpc/purge_old_data", { method: "POST", body: "{}" });
+  assert.equal(r.status, 200);
+  const j = (await r.json()) as Record<string, number>;
+  assert.deepEqual(Object.keys(j).sort(), ["eventos", "intentos", "pedidos_anonimizados"]);
 });

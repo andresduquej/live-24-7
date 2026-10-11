@@ -4,6 +4,23 @@ import divipola from "../data/divipola.json" with { type: "json" };
 /** Departamentos y municipios oficiales (DANE, DIVIPOLA vía datos.gov.co). */
 export const DIVIPOLA = divipola as Record<string, string[]>;
 
+/** Nombre con el que la gente busca su municipio; el valor guardado sigue siendo el oficial. */
+const COMMON_NAMES: Record<string, string> = {
+  "Santiago de Cali": "Cali",
+  "San José de Cúcuta": "Cúcuta",
+  "Cartagena de Indias": "Cartagena",
+  "San Andrés de Tumaco": "Tumaco",
+  "Villa de San Diego de Ubaté": "Ubaté",
+  "Santiago de Tolú": "Tolú",
+};
+
+/** Municipios de un departamento como {valor oficial, etiqueta común}, ordenados por la etiqueta. */
+export function municipioOptions(departamento: string): { value: string; label: string }[] {
+  return (DIVIPOLA[departamento] ?? [])
+    .map((m) => ({ value: m, label: COMMON_NAMES[m] ? `${COMMON_NAMES[m]} (${m})` : m }))
+    .sort((a, b) => a.label.localeCompare(b.label, "es"));
+}
+
 export type OrderInput = {
   nombres: string;
   telefono: string;

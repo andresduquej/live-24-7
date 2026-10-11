@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { visibleComments } from "../src/lib/campaigns.ts";
-import { normalizeOrder, validateOrder } from "../src/lib/order.ts";
-import { allow } from "../src/lib/rateLimit.ts";
+import { municipioOptions, normalizeOrder, validateOrder } from "../src/lib/order.ts";
+import { allow, _resetLimits } from "../src/lib/rateLimit.ts";
 
 const comments = [
   { t: 2, name: "A", text: "uno" },
@@ -50,6 +50,7 @@ test("departamento y municipio deben existir en DIVIPOLA", () => {
 });
 
 test("límite de envíos: 5 por ventana", () => {
+  _resetLimits();
   const k = "ip-test", t = 1_000_000;
   for (let i = 0; i < 5; i++) assert.equal(allow(k, 5, 60_000, t + i), true);
   assert.equal(allow(k, 5, 60_000, t + 10), false);
@@ -58,4 +59,10 @@ test("límite de envíos: 5 por ventana", () => {
 
 test("Bogotá con mayúsculas correctas", () => {
   assert.deepEqual(validateOrder(normalizeOrder({ ...ok, departamento: "Bogotá, D.C.", municipio: "Bogotá, D.C." })), {});
+});
+
+test("Cali aparece como Cali y guarda el nombre oficial", () => {
+  const cali = municipioOptions("Valle del Cauca").find((m) => m.label.startsWith("Cali"));
+  assert.deepEqual(cali, { value: "Santiago de Cali", label: "Cali (Santiago de Cali)" });
+  assert.deepEqual(validateOrder(normalizeOrder({ ...ok, departamento: "Valle del Cauca", municipio: cali!.value })), {});
 });

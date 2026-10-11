@@ -22,14 +22,16 @@ if [[ ! "$URL" =~ ^https://[a-z0-9]{20}\.supabase\.co$ ]]; then
   echo "ERROR: la URL debe ser como https://abcdefghijklmnopqrst.supabase.co. No se guardó nada."; exit 1
 fi
 if [[ -z "$PUB" || -z "$SEC" ]]; then echo "ERROR: falta una clave. No se guardó nada."; exit 1; fi
+if [[ ! "$PUB" =~ ^[A-Za-z0-9._-]+$ || ! "$SEC" =~ ^[A-Za-z0-9._-]+$ ]]; then echo "ERROR: caracteres extraños en las claves. No se guardó nada."; exit 1; fi
 if [[ "$PUB" == "$SEC" ]]; then echo "ERROR: pegaste la misma clave dos veces. No se guardó nada."; exit 1; fi
 if [[ "$SEC" == sb_publishable_* || "$PUB" == sb_secret_* ]]; then
   echo "ERROR: las claves están invertidas. No se guardó nada."; exit 1
 fi
 
 # Verificación de solo lectura antes de guardar.
-C_PUB=$(curl -s -o /dev/null -w '%{http_code}' -m 20 -H "apikey: $PUB" "$URL/auth/v1/settings" || true)
-C_SEC=$(curl -s -o /dev/null -w '%{http_code}' -m 20 -H "apikey: $SEC" "$URL/rest/v1/" || true)
+# Las claves van por stdin (-K -), no como argumentos visibles en `ps` (A-001 H-15).
+C_PUB=$(printf 'header = "apikey: %s"\n' "$PUB" | curl -s -o /dev/null -w '%{http_code}' -m 20 -K - "$URL/auth/v1/settings" || true)
+C_SEC=$(printf 'header = "apikey: %s"\n' "$SEC" | curl -s -o /dev/null -w '%{http_code}' -m 20 -K - "$URL/rest/v1/" || true)
 echo "Verificación: publishable → $C_PUB, secret → $C_SEC"
 
 if [[ "$C_PUB" == 200 && "$C_SEC" == 200 ]]; then

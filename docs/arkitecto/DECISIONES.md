@@ -32,3 +32,4 @@ Solo hechos confirmados por Andrés. Fecha: 2026-10-09 salvo indicación.
 | D-26 | (Arkitecto, reversible) Supabase vía REST desde el servidor, sin SDK; RLS sin políticas públicas. | ARQUITECTURA.md |
 | D-27 | (Arkitecto, reversible) Panel del operador con contraseña única + sesión firmada; Supabase Auth cuando entren las marcas. | ARQUITECTURA.md |
 | D-28 | (Arkitecto, reversible) HLS arranca en calidad baja-media (startLevel 1) y sube según la red. | Medición 2026-10-10 |
+| D-29 | (Propuesta, decide Andrés) El panel /admin es solo del operador interno; las marcas no acceden en el piloto. A3 aplicará cuando tengan acceso. | A-001 H-04 |

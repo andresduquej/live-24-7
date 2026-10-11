@@ -13,7 +13,8 @@ for f in admin.env supabase.env; do
   [[ -f "$DIR/$f" ]] && ARGS+=("--env-file=$DIR/$f")
 done
 if [[ "${LIVE_SIN_SUPABASE:-}" == 1 ]]; then export ALLOW_MEMORY_STORE=1; fi
-# En local (http) la cookie del panel no puede ser Secure.
+# Este script solo escucha en 127.0.0.1 (HTTP local): la cookie del panel no puede ser Secure aquí.
+# En producción (HTTPS detrás de proxy) la app la marca Secure siempre (ver login/route.ts).
 export INSECURE_COOKIES="${INSECURE_COOKIES:-1}"
 
 MODE="${1:-start}"

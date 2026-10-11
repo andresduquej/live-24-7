@@ -65,7 +65,7 @@ create table orders (
   municipio     text not null check (length(municipio) <= 80),
   direccion     text not null check (length(direccion) <= 160),
   complemento   text not null default '' check (length(complemento) <= 120),
-  correo        text check (correo is null or length(correo) <= 120),
+  correo        text check (correo is null or (length(correo) <= 120 and correo ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]{2,}$')),
   status        text not null default 'capturado'
                 check (status in ('capturado','confirmado','despachado','entregado','rechazado','cancelado')),
   deleted_at    timestamptz,                       -- borrado lógico
@@ -73,7 +73,7 @@ create table orders (
   updated_at    timestamptz not null default now()
 );
 create index on orders (brand_id, created_at desc);
-create index on orders (created_at desc);
+create index on orders (created_at desc, id desc);
 
 -- Límite de envíos persistente. ip_hash = sha256(sal + ip); nunca la IP en claro.
 create table submit_attempts (
@@ -93,6 +93,58 @@ create table events (
 );
 create index on events (campaign_id, created_at);
 
+-- Historial de cambios de estado (A-001 H-09) y updated_at automático (H-21).
+create table order_status_changes (
+  id          bigint generated always as identity primary key,
+  order_id    uuid not null references orders(id) on delete cascade,
+  from_status text not null,
+  to_status   text not null,
+  changed_at  timestamptz not null default now()
+);
+create index on order_status_changes (order_id, changed_at);
+
+create function orders_touch() returns trigger language plpgsql set search_path = public as $$
+begin
+  new.updated_at := now();
+  if new.status is distinct from old.status then
+    insert into order_status_changes (order_id, from_status, to_status) values (old.id, old.status, new.status);
+  end if;
+  return new;
+end $$;
+create trigger orders_touch before update on orders for each row execute function orders_touch();
+
+-- Límite de envíos ATÓMICO (A-001 H-03): un bloqueo por ip_hash serializa las peticiones concurrentes.
+-- También purga los intentos vencidos de esa IP (H-05).
+create function allow_submit(p_ip_hash text, p_max int, p_window_seconds int)
+returns boolean language plpgsql set search_path = public as $$
+declare n int;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(p_ip_hash, 0));
+  delete from submit_attempts where ip_hash = p_ip_hash and created_at < now() - make_interval(secs => p_window_seconds);
+  select count(*) into n from submit_attempts where ip_hash = p_ip_hash;
+  if n >= p_max then return false; end if;
+  insert into submit_attempts (ip_hash) values (p_ip_hash);
+  return true;
+end $$;
+
+-- Conservación de datos (A-001 H-05 / A7). Ejecutar a diario (pg_cron en Supabase o tarea externa).
+-- Plazos propuestos, pendientes de confirmación de Andrés: intentos 1 día, eventos 180 días,
+-- datos personales de pedidos cerrados anonimizados a los 365 días.
+create function purge_old_data() returns jsonb language plpgsql set search_path = public as $$
+declare a int; e int; o int;
+begin
+  delete from submit_attempts where created_at < now() - interval '1 day';
+  get diagnostics a = row_count;
+  delete from events where created_at < now() - interval '180 days';
+  get diagnostics e = row_count;
+  update orders set nombres = 'anonimizado', telefono = '3000000000', direccion = 'anonimizada',
+         complemento = '', correo = null
+   where created_at < now() - interval '365 days'
+     and status in ('entregado','rechazado','cancelado') and nombres <> 'anonimizado';
+  get diagnostics o = row_count;
+  return jsonb_build_object('intentos', a, 'eventos', e, 'pedidos_anonimizados', o);
+end $$;
+
 alter table brands             enable row level security;
 alter table products           enable row level security;
 alter table campaigns          enable row level security;
@@ -100,3 +152,26 @@ alter table scheduled_comments enable row level security;
 alter table orders             enable row level security;
 alter table submit_attempts    enable row level security;
 alter table events             enable row level security;
+alter table order_status_changes enable row level security;
+
+-- Defensa en profundidad (A-001 H-14): los roles públicos de Supabase no tienen permisos aquí.
+-- Solo el servidor (secret key → service_role) accede. En Postgres local estos roles no existen.
+do $$
+declare r text;
+begin
+  foreach r in array array['anon','authenticated'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke all on all tables in schema public from %I', r);
+      execute format('revoke all on all sequences in schema public from %I', r);
+      execute format('revoke execute on all functions in schema public from %I', r);
+      execute format('alter default privileges in schema public revoke all on tables from %I', r);
+      execute format('alter default privileges in schema public revoke execute on functions from %I', r);
+    end if;
+  end loop;
+end $$;
+revoke execute on all functions in schema public from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function allow_submit(text, int, int), purge_old_data() to service_role;
+  end if;
+end $$;

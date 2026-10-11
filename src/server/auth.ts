@@ -1,19 +1,24 @@
 // Acceso del operador: contraseña con scrypt y sesión firmada con HMAC. Solo servidor.
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+
+const scryptAsync = promisify(scrypt) as (pw: string, salt: string, len: number, opts: object) => Promise<Buffer>;
+const SCRYPT = { N: 16384, r: 8, p: 1 };
 
 export const SESSION_COOKIE = "lv_admin";
-const SESSION_MS = 12 * 60 * 60 * 1000;
+export const SESSION_SECONDS = 8 * 60 * 60; // 8 h (A-001 H-13: ventana menor para un token robado)
 
 export function hashPassword(password: string, salt = randomBytes(16).toString("hex")): string {
-  const key = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  const key = scryptSync(password, salt, 64, SCRYPT).toString("hex");
   return `scrypt$${salt}$${key}`;
 }
 
-export function verifyPassword(password: string, stored: string | undefined): boolean {
+/** Asíncrono: no bloquea el servidor mientras calcula (A-001 H-12). */
+export async function verifyPassword(password: string, stored: string | undefined): Promise<boolean> {
   if (!stored) return false;
   const [kind, salt, key] = stored.split("$");
   if (kind !== "scrypt" || !salt || !key) return false;
-  const got = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  const got = await scryptAsync(password, salt, 64, SCRYPT);
   const want = Buffer.from(key, "hex");
   return want.length === got.length && timingSafeEqual(got, want);
 }
@@ -23,7 +28,7 @@ function sign(payload: string, secret: string): string {
 }
 
 export function createSession(secret: string, now = Date.now()): string {
-  const payload = `admin.${now + SESSION_MS}.${randomBytes(8).toString("hex")}`;
+  const payload = `admin.${now + SESSION_SECONDS * 1000}.${randomBytes(8).toString("hex")}`;
   return `${payload}.${sign(payload, secret)}`;
 }
 
@@ -45,16 +50,29 @@ export function adminConfig() {
   return { enabled: Boolean(hash && secret && secret.length >= 32), hash, secret };
 }
 
-/** Protección CSRF: las peticiones que cambian algo deben venir de este mismo sitio. */
+/**
+ * Protección CSRF: las peticiones que cambian algo deben venir de este sitio.
+ * Con APP_ORIGIN (recomendado en producción) se compara contra ese origen fijo (A-001 H-16);
+ * sin él, contra la cabecera Host.
+ */
 export function sameOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (!origin || !host) return false;
+  if (!origin) return false;
   try {
-    return new URL(origin).host === host;
+    const o = new URL(origin);
+    const expected = process.env.APP_ORIGIN;
+    if (expected) return o.origin === new URL(expected).origin;
+    const host = req.headers.get("host");
+    return Boolean(host) && o.host === host;
   } catch {
     return false;
   }
+}
+
+/** ¿La petición llegó por HTTPS? (directo o declarado por el proxy de confianza). */
+export function isHttps(req: Request): boolean {
+  if (req.url.startsWith("https:")) return true;
+  return process.env.TRUSTED_PROXY ? req.headers.get("x-forwarded-proto") === "https" : false;
 }
 
 /** CSV seguro: comillas escapadas y sin fórmulas ejecutables en Excel/Sheets. */

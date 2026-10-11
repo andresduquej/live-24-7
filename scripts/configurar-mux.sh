@@ -30,8 +30,9 @@ if [[ ! "$TOKEN_ID" =~ ^[A-Za-z0-9-]+$ || ! "$TOKEN_SECRET" =~ ^[A-Za-z0-9+/=_-]
 fi
 
 # Verificación de solo lectura ANTES de guardar: lista como máximo 1 video.
-CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 20 \
-  -u "$TOKEN_ID:$TOKEN_SECRET" "https://api.mux.com/video/v1/assets?limit=1" || true)
+# Las claves van por stdin (-K -), no como argumentos visibles en `ps` (A-001 H-15).
+CODE=$(printf 'user = "%s:%s"\n' "$TOKEN_ID" "$TOKEN_SECRET" | curl -s -o /dev/null -w '%{http_code}' -m 20 \
+  -K - "https://api.mux.com/video/v1/assets?limit=1" || true)
 
 case "$CODE" in
   200)

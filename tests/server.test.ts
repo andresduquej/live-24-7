@@ -1,18 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSession, csvCell, hashPassword, sameOrigin, verifyPassword, verifySession } from "../src/server/auth.ts";
+import { clientIp, readBody } from "../src/server/store.ts";
+import { allow, _resetLimits } from "../src/lib/rateLimit.ts";
 import { createMemoryStore } from "../src/server/memoryStore.ts";
 import { toPublic } from "../src/server/publicCampaign.ts";
 
 const SECRET = "x".repeat(64);
 
-test("contraseña: correcta sí, incorrecta no, hash corrupto no", () => {
+test("contraseña: correcta sí, incorrecta no, hash corrupto no", async () => {
   const h = hashPassword("una-clave-larga-123");
   assert.ok(h.startsWith("scrypt$"));
-  assert.equal(verifyPassword("una-clave-larga-123", h), true);
-  assert.equal(verifyPassword("otra", h), false);
-  assert.equal(verifyPassword("x", "basura"), false);
-  assert.equal(verifyPassword("x", undefined), false);
+  assert.equal(await verifyPassword("una-clave-larga-123", h), true);
+  assert.equal(await verifyPassword("otra", h), false);
+  assert.equal(await verifyPassword("x", "basura"), false);
+  assert.equal(await verifyPassword("x", undefined), false);
 });
 
 test("sesión: válida, alterada, vencida y con otro secreto", () => {
@@ -21,17 +23,52 @@ test("sesión: válida, alterada, vencida y con otro secreto", () => {
   assert.equal(verifySession(t, SECRET, now + 1000), true);
   assert.equal(verifySession(t + "a", SECRET, now), false);
   assert.equal(verifySession(t.replace("admin", "admix"), SECRET, now), false);
-  assert.equal(verifySession(t, SECRET, now + 13 * 3600_000), false);
+  assert.equal(verifySession(t, SECRET, now + 9 * 3600_000), false);
   assert.equal(verifySession(t, "y".repeat(64), now), false);
   assert.equal(verifySession(t, "corto", now), false);
   assert.equal(verifySession(undefined, SECRET, now), false);
 });
 
-test("CSRF: solo mismo origen", () => {
+test("CSRF: solo mismo origen; con APP_ORIGIN manda el origen configurado", () => {
   const r = (h: Record<string, string>) => new Request("http://a.test/x", { method: "POST", headers: h });
+  delete process.env.APP_ORIGIN;
   assert.equal(sameOrigin(r({ origin: "http://a.test", host: "a.test" })), true);
   assert.equal(sameOrigin(r({ origin: "http://evil.test", host: "a.test" })), false);
   assert.equal(sameOrigin(r({ host: "a.test" })), false);
+  // x-forwarded-host ya no influye
+  assert.equal(sameOrigin(r({ origin: "http://evil.test", host: "a.test", "x-forwarded-host": "evil.test" })), false);
+  process.env.APP_ORIGIN = "https://live.andresduquelabs.com";
+  assert.equal(sameOrigin(r({ origin: "https://live.andresduquelabs.com", host: "otro" })), true);
+  assert.equal(sameOrigin(r({ origin: "http://live.andresduquelabs.com", host: "live.andresduquelabs.com" })), false);
+  delete process.env.APP_ORIGIN;
+});
+
+test("IP del cliente: nunca el primer valor de x-forwarded-for (H-01)", () => {
+  const r = (h: Record<string, string>) => new Request("http://a.test/x", { headers: h });
+  const xff = { "x-forwarded-for": "6.6.6.6, 10.0.0.1", "x-real-ip": "9.9.9.9" };
+  delete process.env.TRUSTED_PROXY;
+  assert.equal(clientIp(r(xff)), "local");
+  process.env.TRUSTED_PROXY = "vercel";
+  assert.equal(clientIp(r(xff)), "9.9.9.9");
+  process.env.TRUSTED_PROXY = "nginx";
+  assert.equal(clientIp(r(xff)), "10.0.0.1");
+  delete process.env.TRUSTED_PROXY;
+});
+
+test("límites separados por propósito y sin vaciado total (H-02)", () => {
+  _resetLimits();
+  for (let i = 0; i < 3; i++) allow("login:victima", 3, 60_000, 1000);
+  assert.equal(allow("login:victima", 3, 60_000, 1001), false);
+  for (let i = 0; i < 10_050; i++) allow(`ev:${i}`, 300, 60_000, 1002);
+  assert.equal(allow("login:victima", 3, 60_000, 1003), false); // sigue bloqueado
+  _resetLimits();
+});
+
+test("cuerpo con tope de tamaño (H-11)", async () => {
+  const big = new Request("http://a.test/x", { method: "POST", body: "x".repeat(5000) });
+  assert.equal(await readBody(big, 1000), null);
+  const ok = new Request("http://a.test/x", { method: "POST", body: "hola" });
+  assert.equal(await readBody(ok, 1000), "hola");
 });
 
 test("CSV: comillas escapadas y fórmulas neutralizadas", () => {

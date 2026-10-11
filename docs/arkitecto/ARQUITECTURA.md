@@ -25,7 +25,7 @@ Mux (HLS) ◄── Mux Player en el navegador (sin rastreo ni cookies)
 | Panel con contraseña única (scrypt) + sesión HMAC 12 h | Piloto operado por el fundador (D-03); sin cuentas de marca aún | Migrar a Supabase Auth cuando entren marcas |
 | CSRF por verificación de `Origin` + cookie `SameSite=Strict` | Formularios HTML simples, sin tokens | — |
 | Pedidos idempotentes por `request_id` (UUID del navegador) | Un reintento por red lenta no duplica | — |
-| Límite de envíos: 5 / 10 min por hash de IP (con sal) | Antispam sin guardar IPs | Ajustar constantes en la ruta |
+| Límite de envíos: 10 / 10 min por hash de IP (con sal), atómico en BD | Antispam sin guardar IPs; holgura para redes móviles con IP compartida (CGNAT) | Ajustar constantes en la ruta |
 | Eventos con `sendBeacon`, respuesta siempre 204 | La medición nunca rompe la compra | — |
 | Precio y producto los decide el servidor | El navegador no puede alterar el precio | — |
 | Videos por `mux_playback_id`; `video_src` para pruebas | Mux elegido (D-24) | — |

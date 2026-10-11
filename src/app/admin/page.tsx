@@ -42,6 +42,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       </header>
       {store.kind === "memory" && <p className="err">Modo local: los pedidos se pierden al reiniciar.</p>}
       {e === "estado" && <p className="err" role="alert">No se pudo cambiar el estado.</p>}
+      {e === "noexiste" && <p className="err" role="alert">Ese pedido ya no existe.</p>}
       {data.items.length === 0 ? (
         <p>Aún no hay pedidos.</p>
       ) : (
