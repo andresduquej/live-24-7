@@ -3,7 +3,9 @@
 export function register() {
   if (process.env.NODE_ENV !== "production") return;
   // Prueba local (origen de bucle local) solo fuera de Vercel; se avisa siempre (A-004).
-  const local = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.APP_ORIGIN ?? "") && !process.env.VERCEL;
+  // LOCAL_TEST_MODE=1: prueba en red privada (p. ej. Tailscale) sin https. Nunca aplica en Vercel.
+  const loopback = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.APP_ORIGIN ?? "");
+  const local = (loopback || process.env.LOCAL_TEST_MODE === "1") && !process.env.VERCEL;
   if (local) {
     console.warn("AVISO: modo de prueba local; comprobaciones de producción omitidas (APP_ORIGIN de bucle local)");
     return;
