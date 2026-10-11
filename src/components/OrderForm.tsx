@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { DIVIPOLA, normalizeOrder, validateOrder, whatsappLink, type OrderErrors } from "@/lib/order";
+import { track } from "@/lib/track";
 
 type Props = { slug: string; product: string; whatsapp: string; showForm: boolean; showWhatsapp: boolean };
 
@@ -20,6 +21,8 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [dpto, setDpto] = useState("");
+  // Un id por pedido: si la red falla y se reintenta, el servidor no lo duplica.
+  const requestId = useRef<string | null>(null);
   const waGeneric = whatsappLink(whatsapp, `Hola, quiero información sobre: ${product}`);
 
   async function submit(ev: FormEvent<HTMLFormElement>) {
@@ -28,13 +31,14 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
     const found = validateOrder(order);
     setErrors(found);
     if (Object.keys(found).length) return;
+    requestId.current ??= crypto.randomUUID();
     setSending(true);
     setFailure(null);
     try {
       const res = await fetch("/api/solicitudes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...order, slug }),
+        body: JSON.stringify({ ...order, slug, requestId: requestId.current }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -42,6 +46,7 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
         setFailure(data.message ?? "No se pudo enviar. Intenta de nuevo.");
         return;
       }
+      track(slug, "form_submit");
       setStored(data.stored !== false);
       setCode(data.code);
     } catch {
@@ -52,16 +57,17 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
   }
 
   function field(f: (typeof FIELDS)[number]) {
-    return (<label key={f.name}>
-              {f.label}
-              <input
-                name={f.name}
-                autoComplete={f.autoComplete}
-                inputMode={"inputMode" in f ? f.inputMode : undefined}
-                aria-invalid={Boolean(errors[f.name])}
-              />
-              {errors[f.name] && <span className="err">{errors[f.name]}</span>}
-            </label>
+    return (
+      <label key={f.name}>
+        {f.label}
+        <input
+          name={f.name}
+          autoComplete={f.autoComplete}
+          inputMode={"inputMode" in f ? f.inputMode : undefined}
+          aria-invalid={Boolean(errors[f.name])}
+        />
+        {errors[f.name] && <span className="err">{errors[f.name]}</span>}
+      </label>
     );
   }
 
@@ -70,9 +76,13 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
       <section className="done">
         <h2>¡Pedido recibido!</h2>
         <p>Tu código es <strong>{code}</strong>. Pagas al recibir.</p>
-        {!stored && <p className="err">Prototipo: este pedido no se guardó.</p>}
+        {!stored && <p className="err">Modo local: este pedido no se guardó en la base de datos.</p>}
         {showWhatsapp && (
-          <a className="cta wa" href={whatsappLink(whatsapp, `Hola, hice el pedido ${code} de ${product}.`)}>
+          <a
+            className="cta wa"
+            onClick={() => track(slug, "wa_click")}
+            href={whatsappLink(whatsapp, `Hola, hice el pedido ${code} de ${product}.`)}
+          >
             Confirmar por WhatsApp
           </a>
         )}
@@ -104,14 +114,14 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
           </label>
           {FIELDS.slice(2).map((f) => field(f))}
           <p className="method">Pago: <strong>contra entrega</strong></p>
-          {failure && <p className="err">{failure}</p>}
+          {failure && <p className="err" role="alert">{failure}</p>}
           <button type="submit" className="cta" disabled={sending}>
             {sending ? "Enviando…" : "Confirmar pedido"}
           </button>
         </form>
       )}
       {showWhatsapp && (
-        <a className="cta wa" href={waGeneric}>Escribir por WhatsApp</a>
+        <a className="cta wa" onClick={() => track(slug, "wa_click")} href={waGeneric}>Escribir por WhatsApp</a>
       )}
     </section>
   );

@@ -1,0 +1,48 @@
+// Tipos compartidos por la capa de datos.
+import type { Campaign } from "../lib/campaigns.ts";
+import type { OrderInput } from "../lib/order.ts";
+
+export const ORDER_STATUSES = [
+  "capturado",
+  "confirmado",
+  "despachado",
+  "entregado",
+  "rechazado",
+  "cancelado",
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const EVENT_TYPES = ["view", "play", "ended", "replay", "store_click", "form_submit", "wa_click"] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export type StoredCampaign = Campaign & { id: string; brandId: string };
+
+export type NewOrder = OrderInput & {
+  requestId: string;
+  code: string;
+  campaignId: string;
+  brandId: string;
+  priceCop: number;
+};
+
+export type StoredOrder = NewOrder & {
+  id: string;
+  status: OrderStatus;
+  createdAt: string;
+};
+
+export type NewEvent = { campaignId: string; sessionId: string; type: EventType; atSecond: number | null };
+
+export type OrderPage = { items: StoredOrder[]; total: number; page: number; pageSize: number };
+
+export interface Store {
+  readonly kind: "memory" | "supabase";
+  getPublishedCampaign(slug: string): Promise<StoredCampaign | null>;
+  /** Crea el pedido; si `requestId` ya existe devuelve el existente (idempotente). */
+  createOrder(order: NewOrder): Promise<{ order: StoredOrder; created: boolean }>;
+  /** Registra el intento y devuelve si está dentro del límite. */
+  allowSubmit(ipHash: string, max: number, windowMs: number): Promise<boolean>;
+  recordEvent(event: NewEvent): Promise<void>;
+  listOrders(page: number, pageSize: number): Promise<OrderPage>;
+  setOrderStatus(id: string, status: OrderStatus): Promise<boolean>;
+}

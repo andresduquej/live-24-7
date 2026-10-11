@@ -39,3 +39,17 @@ a{color:inherit}
 .method{font-size:14px;margin:4px 0}
 .done{margin-top:24px}
 .player.ended{--controls:none;--media-control-display:none}
+
+.admin{max-width:760px}
+.adminbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.adminbar div{display:flex;gap:12px;align-items:center}
+.inline{display:inline}
+.link{background:none;border:0;color:#555;text-decoration:underline;cursor:pointer;font-size:15px}
+.orders{list-style:none;padding:0;margin:16px 0;display:flex;flex-direction:column;gap:12px}
+.orders li{border:1px solid #ddd;border-radius:12px;padding:12px}
+.orders p{margin:4px 0;font-size:14px}
+.orders .row{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.status{display:flex;gap:8px;margin-top:8px}
+.status select{font-size:15px;padding:8px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#111}
+.pager{display:flex;gap:16px;justify-content:center;font-size:14px}
+@media (prefers-reduced-motion: reduce){.comments li{animation:none}}

@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import OrderForm from "@/components/OrderForm";
-import { getCampaign, formatCop } from "@/lib/campaigns";
+import { formatCop } from "@/lib/campaigns";
+import { getStore } from "@/server/store";
+
+export const dynamic = "force-dynamic";
 
 export default async function Store({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const c = getCampaign(slug);
+  const c = await getStore().getPublishedCampaign(slug);
   if (!c) notFound();
   return (
     <main className="store">

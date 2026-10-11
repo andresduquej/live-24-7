@@ -55,3 +55,7 @@ test("límite de envíos: 5 por ventana", () => {
   assert.equal(allow(k, 5, 60_000, t + 10), false);
   assert.equal(allow(k, 5, 60_000, t + 61_000), true);
 });
+
+test("Bogotá con mayúsculas correctas", () => {
+  assert.deepEqual(validateOrder(normalizeOrder({ ...ok, departamento: "Bogotá, D.C.", municipio: "Bogotá, D.C." })), {});
+});

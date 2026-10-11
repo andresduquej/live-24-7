@@ -1,32 +1,42 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import MuxPlayer from "@mux/mux-player-react";
 import type MuxPlayerElement from "@mux/mux-player";
 import { visibleComments, formatCop, type Campaign } from "@/lib/campaigns";
+import { track } from "@/lib/track";
 
 export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const player = useRef<MuxPlayerElement>(null);
+  const played = useRef(false);
   const [time, setTime] = useState(0);
   const [ended, setEnded] = useState(false);
   const shown = visibleComments(campaign.comments, time);
   const storeHref = `/t/${campaign.slug}`;
+  const slug = campaign.slug;
+
+  useEffect(() => track(slug, "view"), [slug]);
 
   function replay() {
     const el = player.current;
     if (!el) return;
+    track(slug, "replay");
     setEnded(false);
     el.currentTime = campaign.video.startTime ?? 0;
     void el.play();
   }
+
+  const source = campaign.video.playbackId
+    ? { playbackId: campaign.video.playbackId }
+    : { src: campaign.video.src };
 
   return (
     <main className="live">
       <div className="stage">
         <MuxPlayer
           ref={player}
-          src={campaign.video.src}
+          {...source}
           poster={campaign.video.poster}
           startTime={campaign.video.startTime}
           streamType="on-demand"
@@ -38,20 +48,29 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
           // El reloj de los comentarios es el del reproductor: respeta pausa, salto y reinicio.
           onTimeUpdate={(e) => setTime((e.target as MuxPlayerElement).currentTime)}
           onSeeking={(e) => setTime((e.target as MuxPlayerElement).currentTime)}
-          onPlay={() => setEnded(false)}
-          onEnded={() => setEnded(true)}
+          onPlay={() => {
+            setEnded(false);
+            if (!played.current) {
+              played.current = true;
+              track(slug, "play", player.current?.currentTime);
+            }
+          }}
+          onEnded={() => {
+            setEnded(true);
+            track(slug, "ended", player.current?.currentTime);
+          }}
           className={ended ? "player ended" : "player"}
         />
 
         {!ended && (
-        <ul className="comments" aria-live="polite" aria-label="Mensajes de la marca">
-          {shown.map((c) => (
-            <li key={`${c.t}-${c.text}`}>
-              <strong>{c.name}</strong>
-              <span className="badge">Marca</span> {c.text}
-            </li>
-          ))}
-        </ul>
+          <ul className="comments" aria-live="polite" aria-label="Mensajes de la marca">
+            {shown.map((c) => (
+              <li key={`${c.t}-${c.text}`}>
+                <strong>{c.name}</strong>
+                <span className="badge">Marca</span> {c.text}
+              </li>
+            ))}
+          </ul>
         )}
 
         {ended && (
@@ -63,7 +82,9 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
               </svg>
               Repetir
             </button>
-            <Link href={storeHref} className="cta">🛍 Visitar tienda</Link>
+            <Link href={storeHref} className="cta" onClick={() => track(slug, "store_click", time)}>
+              🛍 Visitar tienda
+            </Link>
           </div>
         )}
       </div>
@@ -73,7 +94,9 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
           <p className="pname">{campaign.product.name}</p>
           <p className="price">{formatCop(campaign.product.priceCop)}</p>
         </div>
-        <Link href={storeHref} className="cta small">Visitar tienda</Link>
+        <Link href={storeHref} className="cta small" onClick={() => track(slug, "store_click", time)}>
+          Visitar tienda
+        </Link>
       </footer>
     </main>
   );
