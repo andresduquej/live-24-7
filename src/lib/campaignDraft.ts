@@ -33,6 +33,18 @@ export type CampaignSummary = {
 
 export type DraftErrors = Partial<Record<string, string>>;
 
+// Solo orígenes permitidos por la CSP (next.config.ts): otra URL no cargaría en el navegador.
+const VIDEO_HOSTS = ["stream.mux.com", "test-streams.mux.dev"];
+const IMAGE_HOSTS = ["image.mux.com"];
+function allowedUrl(u: string, hosts: string[]): boolean {
+  try {
+    const x = new URL(u);
+    return x.protocol === "https:" && hosts.includes(x.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function emptyDraft(): CampaignDraft {
   return {
     brand: { name: "", whatsapp: "" },
@@ -117,9 +129,9 @@ export function validateDraft(d: CampaignDraft): DraftErrors {
   if (!/^[a-z0-9-]{3,60}$/.test(d.slug)) e.slug = "Enlace: 3 a 60 letras minúsculas, números o guiones";
   if (!len(d.internalName.trim(), 1, 120)) e.internalName = "Ponle un nombre interno";
   if (d.muxPlaybackId && !/^[A-Za-z0-9]{10,80}$/.test(d.muxPlaybackId)) e.muxPlaybackId = "Playback ID de Mux no válido";
-  if (d.videoSrc && !/^https:\/\/\S+$/.test(d.videoSrc)) e.videoSrc = "La URL debe empezar por https://";
+  if (d.videoSrc && !allowedUrl(d.videoSrc, VIDEO_HOSTS)) e.videoSrc = "Solo URLs https de Mux (stream.mux.com)";
   if (!d.muxPlaybackId && !d.videoSrc) e.muxPlaybackId = "Falta el video: playback ID de Mux o URL";
-  if (d.posterUrl && !/^https:\/\/\S+$/.test(d.posterUrl)) e.posterUrl = "La URL debe empezar por https://";
+  if (d.posterUrl && !allowedUrl(d.posterUrl, IMAGE_HOSTS)) e.posterUrl = "Solo imágenes https de Mux (image.mux.com)";
   if (!Number.isInteger(d.startSeconds) || d.startSeconds < 0) e.startSeconds = "Segundo de inicio no válido";
   if (!CAMPAIGN_STATUSES.includes(d.status)) e.status = "Estado no válido";
   if (d.comments.length > 300) e.comments = "Máximo 300 comentarios";

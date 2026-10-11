@@ -106,6 +106,7 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
 
       <fieldset>
         <legend>Marca</legend>
+        {!isNew && <p className="hint">Los cambios de marca y producto se aplican a todas las campañas que los usan. Los pedidos ya hechos conservan su precio.</p>}
         <label>
           Nombre
           <input value={d.brand.name} onChange={(e) => setBrand("name", e.target.value)} />
@@ -154,7 +155,7 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
         </label>
         <label>
           o URL HLS (solo pruebas)
-          <input value={d.videoSrc} onChange={(e) => set("videoSrc", e.target.value.trim())} placeholder="https://…/video.m3u8" />
+          <input value={d.videoSrc} onChange={(e) => set("videoSrc", e.target.value.trim())} placeholder="https://stream.mux.com/….m3u8" />
           {err("videoSrc")}
         </label>
         <label>

@@ -46,7 +46,7 @@ function valid(): CampaignDraft {
     product: { name: "Kit", description: "", priceCop: 99900, active: true },
     slug: "kit-" + randomUUID().slice(0, 8),
     internalName: "Kit octubre",
-    videoSrc: "https://example.com/v.m3u8",
+    videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
     status: "published",
     comments: [{ t: 2, name: "Ana", text: "Hola" }],
   };
@@ -57,6 +57,9 @@ test("validación: borrador válido y errores claros", () => {
   const e = validateDraft({ ...valid(), slug: "A B", videoSrc: "", muxPlaybackId: "", product: { ...valid().product, priceCop: 0 } });
   assert.ok(e.slug && e.muxPlaybackId && e.productPrice);
   assert.ok(validateDraft({ ...valid(), videoSrc: "javascript:alert(1)" }).videoSrc);
+  assert.ok(validateDraft({ ...valid(), videoSrc: "https://evil.test/v.m3u8" }).videoSrc);
+  assert.ok(validateDraft({ ...valid(), posterUrl: "https://evil.test/p.jpg" }).posterUrl);
+  assert.deepEqual(validateDraft({ ...valid(), posterUrl: "https://image.mux.com/abc/thumbnail.webp" }), {});
   assert.ok(validateDraft({ ...valid(), showForm: false, showWhatsapp: false }).showForm);
 });
 
