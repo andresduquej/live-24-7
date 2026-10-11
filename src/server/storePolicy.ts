@@ -12,5 +12,5 @@ export async function storePolicyFor(c: StoredCampaign): Promise<Policy | null> 
 export async function withStorePolicy(c: StoredCampaign): Promise<StoredCampaign> {
   const p = await storePolicyFor(c);
   if (!p) return c;
-  return { ...c, experience: { ...c.experience, form: { ...c.experience.form, consent: p.texto } } };
+  return { ...c, experience: { ...c.experience, form: { ...c.experience.form, consent: p.texto, policyVersion: p.version } } };
 }

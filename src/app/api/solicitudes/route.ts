@@ -61,6 +61,12 @@ export async function POST(req: Request) {
     }
     // Marca integrada: el texto es la política vigente de la tienda (B1); si no, el de la campaña.
     const policy = await storePolicyFor(campaign);
+    // Marca integrada con la tienda: sin su política no se toma el pedido (A10-08), y el texto aceptado debe ser
+    // el vigente (si cambió mientras llenaba el formulario, se le muestra el nuevo).
+    if (tiendaConfig(campaign.storeKey) && !policy)
+      return NextResponse.json({ message: "No pudimos cargar la autorización de datos. Intenta de nuevo en un momento." }, { status: 503 });
+    if (policy && body.policyVersion !== undefined && body.policyVersion !== policy.version)
+      return NextResponse.json({ message: "Actualizamos la autorización de datos. Revísala y confirma de nuevo.", stale: true }, { status: 409 });
     const consentText = policy ? policy.texto : campaign.experience.form.consent.replaceAll("{marca}", campaign.brand);
     const consent = {
       text: consentText,
@@ -73,7 +79,9 @@ export async function POST(req: Request) {
       daneCode: daneCode(order.departamento, order.municipio),
       refCode: typeof body.ref === "string" && /^[a-z0-9]{10}$/.test(body.ref) ? body.ref : null,
       // Marca integrada: el pedido se encola para la tienda en la misma transacción; con upsell, al cerrarse su ventana.
-      ...(tiendaConfig(campaign.storeKey)
+      // A10-13: se decide con el dato de la base (store_key), no con el entorno: si falta el token, el pedido igual
+      // se encola y el panel muestra «revisar configuración».
+      ...(campaign.storeKey
         ? {
             storeState: "pendiente_envio" as const,
             consentStoreVersion: policy?.version ?? null,

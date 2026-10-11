@@ -67,6 +67,8 @@ export type FormDesign = {
   policyUrl: string;
   thanks: { title: string; message: string; whatsappLabel: string; showWhatsapp: boolean };
   upsell: Upsell;
+  /** Solo en memoria: versión de la política de la tienda que se muestra (marcas integradas, A10-08). */
+  policyVersion?: string;
 };
 
 /** IDs públicos de píxeles (los tokens de servidor van en ~/.config/live247, nunca aquí). */

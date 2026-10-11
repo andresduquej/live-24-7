@@ -108,7 +108,8 @@ test("T-3: reenvío con la misma clave y el mismo cuerpo → un solo pedido; otr
     const o = await order([{ size: "S", color: "Negro" }]);
     await run();
     const cfg = tiendaConfig(key, env)!;
-    const body = (await rest(`store_outbox?order_id=eq.${o.id}&select=body`).then((r) => r.json()))[0].body;
+    const body = sim.orders.get(o.requestId)!.order.body; // Live ya no guarda el cuerpo tras el envío (A10-01)
+    assert.equal((await rest(`store_outbox?order_id=eq.${o.id}&select=body`).then((r) => r.json()))[0].body, null);
     const again = await postOrder(cfg, o.requestId, body);
     assert.equal(again.kind, "ok");
     assert.equal(sim.orders.size, 1);

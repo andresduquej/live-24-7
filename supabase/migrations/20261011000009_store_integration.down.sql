@@ -1,12 +1,15 @@
 -- Reversión de 20261011000009_store_integration.sql.
 -- Se niega si hay envíos pendientes a la tienda (se perderían) salvo  set live247.allow_store_down = 'on';
 -- El estado de la tienda de cada pedido se copia a orders_store_backup antes de borrar columnas.
+-- A10-12: la comprobación va anidada y con execute, para que el down se pueda repetir sin la tabla.
 do $$
+declare pending boolean;
 begin
-  if to_regclass('public.store_outbox') is not null
-     and exists (select 1 from store_outbox where done_at is null)
-     and coalesce(current_setting('live247.allow_store_down', true), '') <> 'on' then
-    raise exception 'Hay pedidos pendientes de enviar a la tienda. Confirma con set live247.allow_store_down = on' using errcode = 'P0001';
+  if to_regclass('public.store_outbox') is not null then
+    execute 'select exists (select 1 from store_outbox where done_at is null)' into pending;
+    if pending and coalesce(current_setting('live247.allow_store_down', true), '') <> 'on' then
+      raise exception 'Hay pedidos pendientes de enviar a la tienda. Confirma con set live247.allow_store_down = on' using errcode = 'P0001';
+    end if;
   end if;
 end $$;
 create table if not exists orders_store_backup (id uuid primary key, data jsonb not null);

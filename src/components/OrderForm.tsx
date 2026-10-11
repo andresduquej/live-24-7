@@ -244,7 +244,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
       const res = await fetch("/api/solicitudes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true, ref: storedRef() }),
+        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true, ref: storedRef(), policyVersion: design.policyVersion }),
       });
       const data = await res.json();
       if (!res.ok) {

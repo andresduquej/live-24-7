@@ -55,7 +55,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   let loginSeq = 0;
   const revokedHashes = new Map<string, number>();
   const leads: StoredLead[] = [];
-  type Out = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string; nextAt: number; lockedUntil?: number; done?: boolean };
+  type Out = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string; nextAt: number; lockedUntil?: number; done?: boolean; owner?: string; retryFrom?: string };
   const outbox = new Map<string, Out>();
   const brandKeys = new Map<string, string>();
   const nonces = new Set<string>();
@@ -141,7 +141,9 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     },
     async addUpsell(orderId, name, cop, windowSeconds) {
       const o = orders.find((x) => x.id === orderId);
+      const ob = outbox.get(orderId);
       if (!o || (o.upsellCop ?? 0) > 0 || o.status !== "capturado" || Date.now() - Date.parse(o.createdAt) > windowSeconds * 1000) return null;
+      if (o.suppressedAt || (ob && (ob.body || ob.done || (ob.lockedUntil ?? 0) > Date.now()))) return null; // ya salió hacia la tienda (A10-03)
       o.upsellName = name;
       o.upsellCop = cop;
       o.totalCop += cop;
@@ -158,11 +160,11 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       const o = outbox.get(orderId);
       if (o && !o.body && !o.done) o.nextAt = Date.now();
     },
-    async claimOutbox(limit, leaseSeconds) {
+    async claimOutbox(limit, leaseSeconds, owner) {
       const now = Date.now();
       const due = [...outbox.values()].filter((o) => !o.done && o.nextAt <= now && (o.lockedUntil ?? 0) < now).sort((a, b) => a.nextAt - b.nextAt).slice(0, limit);
-      for (const o of due) o.lockedUntil = now + leaseSeconds * 1000;
-      return due.map((o) => ({ orderId: o.orderId, brandId: o.brandId, body: o.body, attempts: o.attempts, createdAt: o.createdAt }));
+      for (const o of due) Object.assign(o, { lockedUntil: now + leaseSeconds * 1000, owner });
+      return due.map((o) => ({ orderId: o.orderId, brandId: o.brandId, body: o.body, attempts: o.attempts, createdAt: o.createdAt, retryFrom: o.retryFrom ?? null }));
     },
     async integrationContext(orderId) {
       const order = orders.find((o) => o.id === orderId);
@@ -174,22 +176,28 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
         upsellSku: normalizeExperience(d?.experience).form.upsell.sku,
       };
     },
-    async freezeOutboxBody(orderId, body) {
+    async freezeOutboxBody(orderId, body, owner) {
       const o = outbox.get(orderId);
-      if (o && !o.body) o.body = body;
+      if (!o || o.owner !== owner) return null;
+      if (!o.body) o.body = body;
+      return o.body;
     },
-    async finishOutbox(orderId, r) {
+    async finishOutbox(orderId, r, owner) {
       const o = outbox.get(orderId);
-      if (!o) return;
+      if (!o || (owner && o.owner !== owner)) return;
       o.attempts = r.attempts;
       o.lockedUntil = undefined;
+      o.owner = undefined;
+      if (r.clearBody) o.body = null;
       if (r.done) o.done = true;
       else o.nextAt = (r.nextAt ?? new Date()).getTime();
     },
     async retryOutbox(orderId) {
-      const o = outbox.get(orderId);
-      if (!o || !o.done) return false;
-      Object.assign(o, { done: false, nextAt: Date.now(), attempts: 0 });
+      const ord = orders.find((x) => x.id === orderId);
+      if (!ord || ord.suppressedAt || !["sin_enviar", "por_revisar", "config", "pendiente_envio"].includes(ord.storeState ?? "")) return false;
+      const now = new Date().toISOString();
+      const o = outbox.get(orderId) ?? { orderId, brandId: ord.brandId, body: null, attempts: 0, createdAt: now, nextAt: 0 };
+      outbox.set(orderId, Object.assign(o, { done: false, nextAt: Date.now(), attempts: 0, retryFrom: now, lockedUntil: undefined, owner: undefined }));
       await this.updateStoreFields(orderId, { storeState: "pendiente_envio", storeError: null });
       return true;
     },
@@ -214,6 +222,10 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       nonces.add(sigHash);
       return true;
     },
+    async suppressSigned(sigHash, ttl, brandId, orderCode, phone) {
+      if (!(await this.useNonce(sigHash, ttl))) return null;
+      return this.suppressSubject(brandId, orderCode, phone);
+    },
     async suppressSubject(brandId, orderCode, phone) {
       let v = phone ? phone.replace(/\D/g, "").slice(-10) : null;
       if (!v && orderCode) v = orders.find((o) => o.brandId === brandId && o.code === orderCode)?.telefono.slice(-10) ?? null;
@@ -221,7 +233,11 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       for (const o of orders) {
         if (o.brandId !== brandId || (o as { suppressed?: boolean }).suppressed) continue;
         if ((orderCode && o.code === orderCode) || (v && o.telefono.slice(-10) === v)) {
-          Object.assign(o, { nombres: "[suprimido]", telefono: "3000000000", direccion: "[suprimido]", complemento: "", correo: "", suppressed: true });
+          Object.assign(o, { nombres: "[suprimido]", telefono: "3000000000", direccion: "[suprimido]", complemento: "", correo: "", suppressed: true,
+            suppressedAt: new Date().toISOString(), storeGuide: null, storeTrackingUrl: null,
+            ...(o.storeState === "pendiente_envio" || o.storeState === "config" ? { storeState: "por_revisar" as const, storeError: "Datos suprimidos antes de enviar" } : {}) });
+          const ob = outbox.get(o.id);
+          if (ob) Object.assign(ob, { body: null, done: true });
           n++;
         }
       }

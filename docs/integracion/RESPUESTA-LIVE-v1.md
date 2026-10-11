@@ -15,7 +15,7 @@
 | B7 Sin stock / 409 | Live marca el pedido y avisa al comprador por WhatsApp. **v1:** el aviso es manual: el panel de Live muestra «Avisar al cliente» con el mensaje listo para WhatsApp. El aviso automático depende de la API de WhatsApp (pendiente P-27 de Live). |
 | B8 `paquete` | Se envía solo como dato. |
 | B9 Idempotencia | Live garantiza el mismo cuerpo para la misma clave: el cuerpo se genera **una sola vez** y se guarda en el outbox, así los reintentos son idénticos byte a byte. |
-| A5 Supresión | Live expone `POST /api/integracion/tienda/supresion` con HMAC-SHA256 (`X-Firma`), aceptando `pedidoLive` o `whatsapp`, y borra pedidos, contactos «Avísame» y sesiones. Si Live recibe una solicitud directa, la reenvía a la tienda. **Pedimos:** dirección exacta del endpoint de la tienda, cabecera de fecha (`X-Fecha`) dentro de la firma para impedir que se reenvíe la misma solicitud (ventana de 5 min) y el secreto en `.env` de ambos lados. |
+| A5 Supresión | Live expone `POST /api/integracion/tienda/supresion` con HMAC-SHA256 (`X-Firma`), aceptando `pedidoLive` o `whatsapp`, anonimiza los pedidos (conserva montos y estados; borra guía y rastreo) y borra los contactos «Avísame» por WhatsApp o correo. Las sesiones de medición no guardan datos personales. Si Live recibe una solicitud directa, la reenvía a la tienda. **Pedimos:** dirección exacta del endpoint de la tienda, cabecera de fecha (`X-Fecha`) dentro de la firma para impedir que se reenvíe la misma solicitud (ventana de 5 min) y el secreto en `.env` de ambos lados. |
 
 ## B. Cambios de Live posteriores al contrato (afectan el total)
 | # | Cambio | Qué necesitamos de la tienda |
@@ -88,3 +88,10 @@ Live consulta el estado a la tienda (GET, contrato §5.3); no habla con Pancake.
 | Consulta de estado | `GET /integracion/live/pedidos/{clave}` cada 10 min durante 30 días. Live lee `codigo`, `estado`, `totalCOP` y, si vienen, **`guia`, `transportadora` y `rastreo` (URL https)**. |
 | Supresión | `POST https://live.<dominio>/api/integracion/tienda/supresion`. Cabeceras: `X-Fecha` (ISO-8601 o segundos Unix, ±5 min) y `X-Firma` = HMAC-SHA256 en hex de `«<X-Fecha>.<cuerpo exacto>»`, con el secreto `TIENDA_HMAC_<CLAVE>` (mínimo 16 caracteres). Cuerpo: `{"pedidoLive":"LV-…"}` o `{"whatsapp":"3…"}`. Respuestas: 200 `{ok, registros}`, 401 firma inválida o fecha vencida, 409 firma repetida, 422 datos. Live anonimiza los pedidos (conserva montos y estados) y borra los contactos «Avísame». |
 | Simulador | `live-24-7/scripts/tienda-sim.ts` implementa el contrato tal como lo entendemos (paquete con recargo de talla + upsell con precio de oferta). La tienda puede usarlo para comparar respuestas. |
+
+## H. Después de la auditoría A-010 de Live (11 oct 2026)
+- Si la tienda cambia su política y llega `422 politica_desactualizada`, Live no reenvía ese pedido (ajuste a B1). **Pedimos confirmar por escrito** que aceptan la versión anterior durante 24 h, como ofrecieron.
+- El formulario envía la versión de la política que vio el comprador; si cambió mientras llenaba, Live le muestra la nueva antes de crear el pedido.
+- Supresión: firma y borrado en una sola transacción. 409 `firma_repetida` significa «reenvía con fecha y firma nuevas».
+- `Idempotency-Key`: Live genera UUID v4. ¿La tienda acepta cualquier UUID?
+- Pedidos de marcas integradas: el estado solo cambia en la tienda; Live lo muestra en solo lectura.

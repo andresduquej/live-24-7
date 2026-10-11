@@ -86,8 +86,10 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       storeCarrier: (r.store_carrier as string) ?? null,
       storeTrackingUrl: (r.store_tracking_url as string) ?? null,
       storeCheckedAt: (r.store_checked_at as string) ?? null,
+      suppressedAt: (r.suppressed_at as string) ?? null,
     };
   }
+  const isId = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
   const storeCols = (f: StoreFields & { status?: OrderStatus }) => {
     const m: Record<string, unknown> = {};
     const map: [keyof typeof f, string][] = [
@@ -100,7 +102,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
   };
   const toOutbox = (r: Row): OutboxRow => ({
     orderId: String(r.order_id), brandId: String(r.brand_id), body: (r.body as Record<string, unknown>) ?? null,
-    attempts: Number(r.attempts ?? 0), createdAt: String(r.created_at),
+    attempts: Number(r.attempts ?? 0), createdAt: String(r.created_at), retryFrom: (r.retry_from as string) ?? null,
   });
 
   return {
@@ -250,14 +252,14 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       });
       if (!res.ok) throw new StoreError(`liberar envío: HTTP ${res.status}`);
     },
-    async claimOutbox(limit, leaseSeconds) {
-      const res = await call("rpc/outbox_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds }) });
+    async claimOutbox(limit, leaseSeconds, owner) {
+      const res = await call("rpc/outbox_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds, p_owner: owner }) });
       return (await json<Row[]>(res, "cola")).map(toOutbox);
     },
     async integrationContext(orderId) {
       if (!/^[0-9a-f-]{36}$/i.test(orderId)) return null;
       const rows = await json<Row[]>(
-        await call(`orders?id=eq.${orderId}&select=*,brands(store_key),campaigns(slug,experience,products(options,price_cop))&limit=1`),
+        await call(`orders?id=eq.${orderId}&deleted_at=is.null&select=*,brands(store_key),campaigns(slug,experience,products(options,price_cop))&limit=1`),
         "contexto",
       );
       const r = rows[0];
@@ -271,15 +273,24 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         upsellSku: normalizeExperience(c.experience).form.upsell.sku,
       };
     },
-    async freezeOutboxBody(orderId, body) {
-      const res = await call(`store_outbox?order_id=eq.${orderId}&body=is.null`, { method: "PATCH", body: JSON.stringify({ body }), prefer: "return=minimal" });
-      if (!res.ok) throw new StoreError(`congelar envío: HTTP ${res.status}`);
+    async freezeOutboxBody(orderId, body, owner) {
+      if (!isId(orderId) || !isId(owner)) throw new StoreError("id no válido");
+      const res = await call(`store_outbox?order_id=eq.${orderId}&body=is.null&locked_by=eq.${owner}`, {
+        method: "PATCH", body: JSON.stringify({ body }), prefer: "return=representation",
+      });
+      const rows = await json<Row[]>(res, "congelar envío");
+      if (rows[0]) return rows[0].body as Record<string, unknown>;
+      // Otro lo congeló primero (o ya no es nuestro): se usa el que quedó guardado.
+      const again = await json<Row[]>(await call(`store_outbox?order_id=eq.${orderId}&select=body,locked_by`), "leer envío");
+      return again[0]?.locked_by === owner ? ((again[0].body as Record<string, unknown>) ?? null) : null;
     },
-    async finishOutbox(orderId, r) {
-      const res = await call(`store_outbox?order_id=eq.${orderId}`, {
+    async finishOutbox(orderId, r, owner) {
+      if (!isId(orderId) || (owner && !isId(owner))) throw new StoreError("id no válido");
+      const res = await call(`store_outbox?order_id=eq.${orderId}${owner ? `&locked_by=eq.${owner}` : ""}`, {
         method: "PATCH",
         body: JSON.stringify({
-          attempts: r.attempts, last_error: r.lastError ?? null, locked_until: null,
+          attempts: r.attempts, last_error: r.lastError ?? null, locked_until: null, locked_by: null,
+          ...(r.clearBody ? { body: null } : {}),
           ...(r.done ? { done_at: new Date().toISOString() } : { next_at: (r.nextAt ?? new Date()).toISOString() }),
         }),
         prefer: "return=minimal",
@@ -287,16 +298,25 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       if (!res.ok) throw new StoreError(`cerrar envío: HTTP ${res.status}`);
     },
     async retryOutbox(orderId) {
-      if (!/^[0-9a-f-]{36}$/i.test(orderId)) return false;
-      const res = await call(`store_outbox?order_id=eq.${orderId}&done_at=not.is.null`, {
-        method: "PATCH", body: JSON.stringify({ done_at: null, next_at: new Date().toISOString(), attempts: 0, last_error: null }),
+      if (!isId(orderId)) return false;
+      const now = new Date().toISOString();
+      const o = (await json<Row[]>(await call(`orders?id=eq.${orderId}&deleted_at=is.null&select=brand_id,store_state,suppressed_at`), "pedido"))[0];
+      if (!o || o.suppressed_at || !["sin_enviar", "por_revisar", "config", "pendiente_envio"].includes(String(o.store_state))) return false;
+      // Cerrado → se reabre con plazo nuevo; en espera → sale ya; sin fila → se crea.
+      let rows = await json<Row[]>(await call(`store_outbox?order_id=eq.${orderId}`, {
+        method: "PATCH", body: JSON.stringify({ done_at: null, next_at: now, attempts: 0, last_error: null, retry_from: now, locked_until: null, locked_by: null }),
         prefer: "return=representation",
-      });
-      const rows = await json<Row[]>(res, "reintentar");
+      }), "reintentar");
+      if (!rows.length) {
+        rows = await json<Row[]>(await call("store_outbox", {
+          method: "POST", body: JSON.stringify({ order_id: orderId, brand_id: o.brand_id, next_at: now, retry_from: now }), prefer: "return=representation",
+        }), "crear envío");
+      }
       if (rows.length) await this.updateStoreFields(orderId, { storeState: "pendiente_envio", storeError: null });
       return rows.length > 0;
     },
     async updateStoreFields(orderId, f) {
+      if (!isId(orderId)) throw new StoreError("id no válido");
       const cols = storeCols(f);
       if (!Object.keys(cols).length) return;
       const res = await call(`orders?id=eq.${orderId}`, { method: "PATCH", body: JSON.stringify({ ...cols, updated_at: new Date().toISOString() }), prefer: "return=minimal" });
@@ -314,6 +334,13 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async integratedBrands() {
       const rows = await json<Row[]>(await call("brands?select=id,store_key&store_key=not.is.null"), "marcas");
       return rows.map((r) => ({ id: String(r.id), storeKey: String(r.store_key) }));
+    },
+    async suppressSigned(sigHash, ttlSeconds, brandId, orderCode, phone) {
+      const res = await call("rpc/suppress_signed", {
+        method: "POST", body: JSON.stringify({ p_hash: sigHash, p_ttl_seconds: ttlSeconds, p_brand: brandId, p_order_code: orderCode, p_phone: phone }),
+      });
+      const v = await json<number | null>(res, "supresión");
+      return v === null ? null : Number(v);
     },
     async useNonce(sigHash, ttlSeconds) {
       const res = await call("rpc/nonce_use", { method: "POST", body: JSON.stringify({ p_hash: sigHash, p_ttl_seconds: ttlSeconds }) });

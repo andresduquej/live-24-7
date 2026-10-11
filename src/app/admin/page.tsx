@@ -56,6 +56,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       {store.kind === "memory" && <p className="err">Modo local: los pedidos se pierden al reiniciar.</p>}
       {e === "estado" && <p className="err" role="alert">No se pudo cambiar el estado.</p>}
       {e === "encolado" && <p className="ok" role="status">Listo: el pedido se vuelve a enviar a la tienda en menos de un minuto.</p>}
+      {e === "tienda" && <p className="err" role="alert">Ese pedido lo maneja la tienda: cambia su estado allá.</p>}
       {e === "reintento" && <p className="err" role="alert">No se pudo reintentar (el pedido no tiene un envío cerrado).</p>}
       {e === "noexiste" && <p className="err" role="alert">Ese pedido ya no existe.</p>}
       {e === "salida" && <p className="err" role="alert">No se pudo cerrar la sesión: la base de datos no respondió. Intenta «Salir» de nuevo.</p>}
@@ -96,11 +97,11 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                   )}
                   {o.storeError && <p className="err">{o.storeError}</p>}
                   <div className="storeacts">
-                    {(o.storeState === "sin_enviar" || o.storeState === "por_revisar" || o.storeState === "config") && (
+                    {(o.storeState === "sin_enviar" || o.storeState === "por_revisar" || o.storeState === "config") && !o.suppressedAt && (
                       <form method="post" action="/api/admin/pedidos/reintentar">
                         <input type="hidden" name="id" value={o.id} />
                         <input type="hidden" name="p" value={page} />
-                        <button className="cta small" type="submit">Reintentar envío</button>
+                        <button className="cta small" type="submit">{o.storeState === "config" ? "Enviar ahora" : "Reintentar envío"}</button>
                       </form>
                     )}
                     {(o.storeState === "rechazado_tienda" || o.storeState === "por_revisar") && (
@@ -111,6 +112,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                   </div>
                 </div>
               )}
+              {o.storeState ? (
+                <p className="hint">Estado: <strong>{o.status}</strong> · lo maneja la tienda (cámbialo allá).</p>
+              ) : (
               <form method="post" action="/api/admin/pedidos/estado" className="status">
                 <input type="hidden" name="id" value={o.id} />
                 <input type="hidden" name="p" value={page} />
@@ -119,6 +123,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                 </select>
                 <button className="cta small" type="submit">Guardar</button>
               </form>
+              )}
             </li>
           ))}
         </ul>

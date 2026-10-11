@@ -51,7 +51,7 @@ export type StoreFields = {
   storeTrackingUrl?: string | null;
   storeCheckedAt?: string | null;
 };
-export type OutboxRow = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string };
+export type OutboxRow = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string; retryFrom?: string | null };
 /** Todo lo que se necesita para armar el envío de un pedido. */
 export type IntegrationContext = {
   order: StoredOrder;
@@ -95,6 +95,7 @@ export type StoredOrder = NewOrder & {
   id: string;
   status: OrderStatus;
   createdAt: string;
+  suppressedAt?: string | null;
 } & StoreFields;
 
 export type NewEvent = { campaignId: string; sessionId: string; type: EventType; atSecond: number | null };
@@ -150,12 +151,15 @@ export interface Store {
   // Integración con la tienda (P-36)
   /** Adelanta el envío (el comprador ya resolvió el upsell). */
   releaseOutbox(orderId: string): Promise<void>;
-  claimOutbox(limit: number, leaseSeconds: number): Promise<OutboxRow[]>;
+  /** owner: quien toma el envío; solo él lo puede congelar o cerrar (A10-04). */
+  claimOutbox(limit: number, leaseSeconds: number, owner: string): Promise<OutboxRow[]>;
   integrationContext(orderId: string): Promise<IntegrationContext | null>;
-  freezeOutboxBody(orderId: string, body: Record<string, unknown>): Promise<void>;
+  /** Congela el cuerpo y devuelve el que quedó guardado (si otro ya lo congeló, ese). */
+  freezeOutboxBody(orderId: string, body: Record<string, unknown>, owner: string): Promise<Record<string, unknown> | null>;
   /** done=true cierra el envío; si no, se reprograma en nextAt. */
-  finishOutbox(orderId: string, r: { done: boolean; nextAt?: Date; attempts: number; lastError?: string | null }): Promise<void>;
-  /** Vuelve a poner en cola un envío cerrado («Reintentar» del panel). */
+  finishOutbox(orderId: string, r: { done: boolean; nextAt?: Date; attempts: number; lastError?: string | null; clearBody?: boolean }, owner?: string): Promise<void>;
+  /** «Reintentar»: reabre un envío cerrado (nuevo plazo de 72 h), adelanta uno en espera por configuración
+   *  o crea la fila si faltaba (A10-05/12/16). */
   retryOutbox(orderId: string): Promise<boolean>;
   updateStoreFields(orderId: string, f: StoreFields & { status?: OrderStatus }): Promise<void>;
   /** Pedidos enviados con estado no final, de los últimos 30 días, sin consultar hace 10 min. */
@@ -164,6 +168,8 @@ export interface Store {
   /** Registra una firma; false si ya se usó. */
   useNonce(sigHash: string, ttlSeconds: number): Promise<boolean>;
   suppressSubject(brandId: string, orderCode: string | null, phone: string | null): Promise<number>;
+  /** Firma de un solo uso + supresión en una transacción; null = firma repetida (A10-11). */
+  suppressSigned(sigHash: string, ttlSeconds: number, brandId: string, orderCode: string | null, phone: string | null): Promise<number | null>;
   // Chat y seguimiento (D-52)
   createChatMessage(m: NewChatMessage): Promise<string>;
   getChatMessage(id: string): Promise<(NewChatMessage & { id: string }) | null>;

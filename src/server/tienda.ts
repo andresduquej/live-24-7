@@ -16,8 +16,23 @@ export function tiendaConfig(storeKey: string | null | undefined, env: Record<st
   if (!storeKey || !/^[a-z0-9_]{2,30}$/.test(storeKey)) return null;
   const url = env.TIENDA_URL?.replace(/\/$/, "");
   const token = env[`TIENDA_TOKEN_${storeKey.toUpperCase()}`];
-  if (!url || !/^https?:\/\//.test(url) || !token) return null;
+  if (!url || !token || !allowedUrl(url)) return null;
   return { url, token, key: storeKey };
+}
+
+/** https siempre; http solo hacia hosts internos (red del compose, local o privados) — contrato §5.1 (A10-18). */
+export function allowedUrl(u: string): boolean {
+  let x: URL;
+  try {
+    x = new URL(u);
+  } catch {
+    return false;
+  }
+  if (x.protocol === "https:") return true;
+  if (x.protocol !== "http:") return false;
+  const h = x.hostname;
+  return /^[a-z][a-z0-9-]{0,40}$/.test(h) /* nombre de servicio del compose, p. ej. «api» */ || h === "localhost" ||
+    /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
 }
 
 // ── Cuerpo del pedido (§5.2 + desglose de RESPUESTA-LIVE-v1) ─────────────────────────────────
@@ -72,7 +87,7 @@ export type PostResult =
   | { kind: "temporal"; why: string };
 
 const short = (v: unknown, n = 120) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").slice(0, n) : "");
-const asInt = (v: unknown) => (Number.isInteger(Number(v)) && v !== null && v !== "" ? Number(v) : null);
+const asInt = (v: unknown) => (v !== null && v !== "" && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 2_147_483_647 ? Number(v) : null);
 
 export async function postOrder(cfg: TiendaConfig, idempotencyKey: string, body: Record<string, unknown>, f: Fetch = fetch, timeoutMs = 8000): Promise<PostResult> {
   let res: Response;
@@ -82,6 +97,7 @@ export async function postOrder(cfg: TiendaConfig, idempotencyKey: string, body:
       headers: { authorization: `Bearer ${cfg.token}`, "idempotency-key": idempotencyKey, "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error",
     });
   } catch (e) {
     return { kind: "temporal", why: (e as Error).name === "TimeoutError" ? "tiempo agotado" : "sin conexión" };
@@ -105,7 +121,7 @@ export type StoreOrderState = { code: string | null; estado: string | null; tota
 export async function getOrderState(cfg: TiendaConfig, idempotencyKey: string, f: Fetch = fetch, timeoutMs = 8000): Promise<StoreOrderState | "no_existe" | "auth" | null> {
   try {
     const res = await f(`${cfg.url}/integracion/live/pedidos/${encodeURIComponent(idempotencyKey)}`, {
-      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(timeoutMs),
+      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(timeoutMs), redirect: "error",
     });
     if (res.status === 404) return "no_existe";
     if (res.status === 401 || res.status === 403) return "auth";
@@ -137,7 +153,7 @@ export async function getPolicy(cfg: TiendaConfig, opts: { fetch?: Fetch; force?
   if (hit && !opts.force && Date.now() - hit.at < (opts.ttlMs ?? 600_000)) return hit.p;
   try {
     const res = await (opts.fetch ?? fetch)(`${cfg.url}/integracion/live/politica`, {
-      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(4000),
+      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(4000), redirect: "error",
     });
     if (!res.ok) return hit?.p ?? null;
     const d = (await res.json()) as Record<string, unknown>;

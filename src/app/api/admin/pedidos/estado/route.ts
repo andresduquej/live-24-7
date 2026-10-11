@@ -21,6 +21,8 @@ export async function POST(req: Request) {
   try {
     // Pedido inexistente o borrado → error visible, no "guardado" (A-001 H-09).
     // Cada cambio queda en order_status_changes (trigger en la base).
+    const o = await getStore().getOrder(id);
+    if (o?.storeState) return back(page, "tienda"); // A10-07: el estado de un pedido integrado lo maneja la tienda
     if (!(await getStore().setOrderStatus(id, status))) return back(page, "noexiste");
   } catch (err) {
     console.error("estado:", err instanceof Error ? err.message : "error");
