@@ -44,6 +44,12 @@ export function record(key: string, windowMs: number, now = Date.now()) {
   while (hits.size > MAX_KEYS) hits.delete(hits.keys().next().value as string);
 }
 
+/** Quita el registro más reciente (p. ej. al acertar la contraseña, el intento reservado no cuenta). */
+export function unrecord(key: string) {
+  const list = bucketOf(key).get(key);
+  if (list?.length) list.pop();
+}
+
 /** Solo para pruebas. */
 export function _resetLimits() {
   buckets.clear();

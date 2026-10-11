@@ -38,11 +38,23 @@ export function hashIp(ip: string): string {
  * - TRUSTED_PROXY=nginx   → último salto de `x-forwarded-for` (el que añadió nuestro proxy).
  * - sin proxy (local)     → "local".
  */
+let warned = false;
+function warnOnce(msg: string) {
+  if (warned) return;
+  warned = true;
+  console.error("AVISO DE CONFIGURACIÓN:", msg);
+}
+
 export function clientIp(req: Request): string {
   const mode = process.env.TRUSTED_PROXY;
-  if (mode === "vercel") return req.headers.get("x-real-ip")?.trim() || "desconocida";
+  if (mode === "vercel") {
+    const ip = req.headers.get("x-real-ip")?.trim();
+    if (!ip) warnOnce("x-real-ip ausente con TRUSTED_PROXY=vercel: las peticiones comparten límite");
+    return ip || "desconocida";
+  }
   if (mode === "nginx") {
     const hops = (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (!hops.length) warnOnce("x-forwarded-for ausente con TRUSTED_PROXY=nginx: las peticiones comparten límite");
     return hops.at(-1) || "desconocida";
   }
   return "local";

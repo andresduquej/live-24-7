@@ -5,8 +5,14 @@ import { getStore, readBody } from "@/server/store";
 import { InvalidDataError, NotFoundError, SlugTakenError } from "@/server/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const optId = (v: unknown) =>
-  typeof v === "string" && (UUID.test(v) || (getStore().kind === "memory" && /^mem-[a-z0-9-]+$/.test(v))) ? v : undefined;
+const validId = (v: string) => UUID.test(v) || (getStore().kind === "memory" && /^mem-[a-z0-9-]+$/.test(v));
+class BadIdError extends Error {}
+/** Ausente → undefined (crear). Presente pero no válido → error (A-004: antes creaba una campaña nueva). */
+const optId = (v: unknown) => {
+  if (v === undefined || v === null || v === "") return undefined;
+  if (typeof v === "string" && validId(v)) return v;
+  throw new BadIdError("id no válido");
+};
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 const int = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : NaN);
 
@@ -50,6 +56,7 @@ export async function POST(req: Request) {
   try {
     draft = toDraft(JSON.parse(raw));
   } catch {
+    // JSON roto o id no válido
     return NextResponse.json({ message: "Solicitud no válida" }, { status: 400 });
   }
   const errors = validateDraft(draft);
@@ -61,6 +68,7 @@ export async function POST(req: Request) {
     if (err instanceof SlugTakenError) {
       return NextResponse.json({ message: "Ese enlace ya está en uso", errors: { slug: "Ese enlace ya está en uso" } }, { status: 409 });
     }
+    if (err instanceof NotFoundError || err instanceof InvalidDataError) console.warn("campañas (dato rechazado):", err.message);
     if (err instanceof NotFoundError) return NextResponse.json({ message: "La campaña, marca o producto ya no existe" }, { status: 404 });
     if (err instanceof InvalidDataError) return NextResponse.json({ message: "Datos no válidos para guardar" }, { status: 422 });
     console.error("campañas:", err instanceof Error ? err.message : "error");

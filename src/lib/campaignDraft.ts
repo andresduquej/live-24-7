@@ -46,7 +46,8 @@ function allowedUrl(u: string, hosts: string[]): boolean {
 }
 
 export const MAX_SECONDS = 86_400;
-const CONTROL = /[\u0000-\u001f\u007f]/;
+// Mismo criterio que [[:cntrl:]] de Postgres (incluye C1, p. ej. U+0085).
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 export function emptyDraft(): CampaignDraft {
   return {

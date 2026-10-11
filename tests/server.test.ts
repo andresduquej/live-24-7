@@ -107,15 +107,19 @@ test("la campaña pública no expone ids internos", async () => {
 test("sesión cerrada con Salir queda revocada (A-003 A3-03)", () => {
   const t = createSession(SECRET);
   assert.equal(verifySession(t, SECRET), true);
-  revokeSession(t);
+  revokeSession("basura", SECRET); // no válida: se ignora (A-004)
+  assert.equal(verifySession(t, SECRET), true);
+  revokeSession(t, SECRET);
   assert.equal(verifySession(t, SECRET), false);
 });
 
-test("login: solo los fallos cuentan para el tope (A-003 A3-01)", async () => {
-  const { isLimited, record } = await import("../src/lib/rateLimit.ts");
+test("login: reserva síncrona y devolución al acertar (A-003 A3-01, A-004)", async () => {
+  const { allow: reserve, unrecord } = await import("../src/lib/rateLimit.ts");
   const k = "loginprueba:" + Math.random();
-  for (let i = 0; i < 9; i++) record(k, 60_000);
-  assert.equal(isLimited(k, 10, 60_000), false);
-  record(k, 60_000);
-  assert.equal(isLimited(k, 10, 60_000), true);
+  // 15 intentos "en paralelo": se reservan antes de cualquier await → solo 10 pasan
+  const passed = Array.from({ length: 15 }, () => reserve(k, 10, 60_000)).filter(Boolean).length;
+  assert.equal(passed, 10);
+  unrecord(k); // un acierto devuelve su reserva
+  assert.equal(reserve(k, 10, 60_000), true);
+  assert.equal(reserve(k, 10, 60_000), false);
 });

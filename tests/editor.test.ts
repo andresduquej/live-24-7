@@ -111,3 +111,7 @@ test("BD: guardado atómico, edición, comentarios reemplazados y enlace repetid
   // El listado la incluye
   assert.ok((await s.listCampaigns()).some((c) => c.id === id));
 });
+
+test("control C1 (U+0085) se rechaza igual que en Postgres (A-004)", () => {
+  assert.ok(validateDraft({ ...valid(), comments: [{ t: 1, name: "A", text: "x\u0085y" }] }).comments);
+});

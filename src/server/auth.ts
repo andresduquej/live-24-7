@@ -28,10 +28,13 @@ export async function verifyPassword(password: string, stored: string | undefine
 // En globalThis: Next carga este módulo por separado para páginas y para rutas API.
 const g = globalThis as unknown as { __lvRevoked?: Map<string, number> };
 const revoked = (g.__lvRevoked ??= new Map<string, number>());
-export function revokeSession(token: string | undefined, now = Date.now()) {
-  if (!token) return;
+const MAX_REVOKED = 1_000;
+/** Solo se revocan sesiones VÁLIDAS (A-004: antes cualquier cookie basura llenaba la memoria). */
+export function revokeSession(token: string | undefined, secret: string | undefined, generation = "0", now = Date.now()) {
+  if (!token || !verifySession(token, secret, now, generation)) return;
   for (const [t, exp] of revoked) if (exp < now) revoked.delete(t);
   revoked.set(token, now + SESSION_SECONDS * 1000);
+  while (revoked.size > MAX_REVOKED) revoked.delete(revoked.keys().next().value as string);
 }
 
 function sign(payload: string, secret: string): string {
