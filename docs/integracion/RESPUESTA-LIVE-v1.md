@@ -66,3 +66,13 @@ Live consulta el estado a la tienda (GET, contrato §5.3); no habla con Pancake.
 - Estados de Pancake → tienda (confirmar con un pedido de prueba): Nuevo/Esperando confirmación → `capturado`; Confirmado → `confirmado`; Enviado → `despachado`; Entregado/Cobrado → `entregado`; Cancelado → `cancelado`.
 - Investigación con fuentes: `live-24-7/docs/arkitecto/investigaciones/pancake/` (01 API POS, 02 Pancake↔Dropi, 03 confirmación por WhatsApp).
 - Antes de construir: probar en Pancake 1) la integración nativa con Dropi y 2) la confirmación por WhatsApp a un número que nunca le escribió a la página.
+
+## F. Confirmado por Andrés: Pancake → Dropi (11 oct 2026)
+- Andrés **ya usó la integración Pancake POS → Dropi**: el pedido creado en Pancake llega a Dropi, y los cambios de estado y la guía se pueden traer de vuelta.
+- **Regla:** todo pedido (web y live) debe entrar a Pancake **automáticamente por API**. Un pedido cargado a mano en Dropi pierde el seguimiento de la guía.
+- **Lo que pedimos a la tienda:**
+  1. Crear cada pedido en Pancake POS al recibirlo (una vez, con `custom_id` = código de la tienda).
+  2. Recibir los webhooks de pedidos de Pancake y guardar estado, **número de guía, transportadora y enlace de rastreo** en el pedido de la tienda, en tiempo real.
+  3. Si un pedido no llega a Pancake (error o caída), reintentarlo y mostrar una alerta. Nunca pasarlo a mano.
+  4. Ampliar `GET /integracion/live/pedidos/{clave}` (contrato §5.3) con `guia`, `transportadora`, `rastreo` (URL) y `actualizado`, para que Live los muestre en su panel. Los campos son opcionales: `null` mientras no haya guía.
+- **Pendiente de probar con un pedido real:** en qué campo del webhook de Pancake llegan el número de guía y la transportadora que asigna Dropi.
