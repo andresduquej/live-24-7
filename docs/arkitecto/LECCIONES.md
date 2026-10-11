@@ -20,3 +20,6 @@ Pendientes de guardar en Hindsight (banco arkitecto-1): `hindsight_retain` agot�
 | L-04 | Cuando se pregunta al usuario, revisar primero los antecedentes, porque se preguntó el final del video y ya estaba definido. | Corrección de Andrés | Verificada |
 | L-05 | Cuando se recomienda región de nube, medir latencia en vez de suponer cercanía geográfica. | Supabase Virginia: 10–65 ms desde el equipo | Hipótesis |
 | L-06 | Las tarifas en antecedentes pueden estar mal: verificarlas en la fuente oficial antes de calcular costos. | Cloudflare Stream "USD 50 base" era incorrecto | Verificada |
+| L-07 | Cuando un web component recibe config y fuente por props de React, asignar la config antes que la fuente (o imperativamente), porque el motor HLS nació sin `_hlsConfig` y arrancaba en 720p. | Lab 4G 5,6 → 2,2 s | Verificada |
+| L-08 | Cuando se prueba video en navegador headless, traer la pestaña al frente y usar gestos reales (CDP), porque en segundo plano no arranca y el audio exige gesto. | Pruebas 2026-10-10 | Verificada |
+| L-09 | Cuando hay que probar contra Supabase sin tocar la nube, usar Postgres + PostgREST locales con un rol `bypassrls`, porque reproduce la API real (embedding, Prefer, count, 416). | 4/4 integración | Verificada |
