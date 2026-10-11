@@ -87,3 +87,14 @@ test("WhatsApp del pedido: lleva todos los datos para la tienda", async () => {
     assert.ok(t.includes(s), s);
   assert.match(whatsappLink("573001112233", t), /^https:\/\/wa\.me\/573001112233\?text=/);
 });
+
+test("A-008: emojis cuentan como en la base, sin marcas de dirección, URLs largas rechazadas", () => {
+  const e = normalizeExperience({ end: { notify: { consent: "🙂🙂🙂🙂🙂" } }, greeting: "Hola \u202Eevil" });
+  assert.equal(e.end.notify.consent, defaultExperience().end.notify.consent); // 5 caracteres < 10 → por defecto
+  assert.ok(validateExperience({ end: { notify: { consent: "🙂🙂🙂🙂🙂" } } }).consent);
+  assert.ok(!/[\u202a-\u202e]/.test(e.greeting));
+  const long = "https://x.co/" + "a".repeat(600);
+  assert.equal(safeUrl(long), "");
+  assert.match(validateExperience({ end: { storeUrl: long } }).storeUrl ?? "", /demasiado largo/);
+  assert.equal(Array.from(normalizeExperience({ hostName: "😀".repeat(50) }).hostName).length, 40);
+});

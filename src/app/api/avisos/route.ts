@@ -20,15 +20,15 @@ export async function POST(req: Request) {
   if (!requestId) return NextResponse.json({ message: "Solicitud no válida" }, { status: 400 });
   const store = getStore();
   try {
+    // Límite por IP ANTES de tocar la base o validar (A-008 H-01), igual que /api/solicitudes.
+    if (!(await store.allowSubmit("lead:" + hashIp(clientIp(req)), 10, 10 * 60_000))) {
+      return NextResponse.json({ message: "Demasiados intentos. Espera unos minutos." }, { status: 429 });
+    }
     const campaign = typeof body.slug === "string" ? await store.getPublishedCampaign(body.slug.slice(0, 80)) : null;
     if (!campaign || !campaign.experience.end.notify.enabled) return NextResponse.json({ message: "No disponible" }, { status: 404 });
     const notify = campaign.experience.end.notify;
     const { errors, lead } = validateLead(body, notify.ask);
     if (Object.keys(errors).length) return NextResponse.json({ message: "Revisa los datos", errors }, { status: 422 });
-    // Mismo límite que los pedidos, con su propio contador.
-    if (!(await store.allowSubmit("lead:" + hashIp(clientIp(req)), 10, 10 * 60_000))) {
-      return NextResponse.json({ message: "Demasiados intentos. Espera unos minutos." }, { status: 429 });
-    }
     const { created } = await store.createLead({
       requestId, brandId: campaign.brandId, campaignId: campaign.id, ...lead, consentText: notify.consent,
     });

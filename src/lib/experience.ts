@@ -54,11 +54,13 @@ export function defaultExperience(): Experience {
   };
 }
 
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
+// Control + formato invisible / dirección del texto (A-008 H-07): mismo criterio que la base.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 function text(v: unknown, fallback: string, max: number): string {
   if (typeof v !== "string") return fallback;
-  return v.replace(CONTROL, " ").trim().slice(0, max);
+  // Por puntos de código, como length() de Postgres (A-008 H-02): un emoji cuenta 1.
+  return Array.from(v.replace(CONTROL, " ").trim()).slice(0, max).join("").trim();
 }
 const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
 function pick<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
@@ -70,7 +72,9 @@ export function safeUrl(v: unknown): string {
   if (typeof v !== "string" || !v.trim()) return "";
   try {
     const u = new URL(v.trim());
-    return u.protocol === "https:" && u.hostname.includes(".") && !u.username && !u.password ? u.toString().slice(0, 500) : "";
+    const s = u.toString();
+    // Más de 500 caracteres: se rechaza, no se corta (A-008 H-08).
+    return u.protocol === "https:" && u.hostname.includes(".") && !u.username && !u.password && s.length <= 500 ? s : "";
   } catch {
     return "";
   }
@@ -104,7 +108,7 @@ export function normalizeExperience(raw: unknown): Experience {
         enabled: bool(n.enabled, d.end.notify.enabled),
         label: text(n.label, d.end.notify.label, 40) || d.end.notify.label,
         ask: pick(n.ask, NOTIFY_ASK, d.end.notify.ask),
-        consent: text(n.consent, d.end.notify.consent, 600).length >= 10 ? text(n.consent, d.end.notify.consent, 600) : d.end.notify.consent,
+        consent: Array.from(text(n.consent, d.end.notify.consent, 600)).length >= 10 ? text(n.consent, d.end.notify.consent, 600) : d.end.notify.consent,
       },
     },
     replayBadge: bool(r.replayBadge, d.replayBadge),
@@ -116,12 +120,16 @@ export function validateExperience(raw: unknown): Record<string, string> {
   const e: Record<string, string> = {};
   const r = obj(raw), end = obj(r.end), cta = obj(r.cta);
   const check = (key: string, v: unknown) => {
-    if (typeof v === "string" && v.trim() && !safeUrl(v)) e[key] = "Debe ser una dirección https:// completa";
+    if (typeof v === "string" && v.trim() && !safeUrl(v))
+      e[key] = v.trim().length > 500 ? "Enlace demasiado largo (máximo 500 caracteres)" : "Debe ser una dirección https:// completa";
   };
   check("ctaUrl", cta.url);
   check("storeUrl", end.storeUrl);
   check("visitUrl", end.visitUrl);
-  if (cta.action === "url" && !safeUrl(cta.url)) e.ctaUrl = "El botón abre un enlace: escribe la dirección https://";
+  if (cta.action === "url" && !safeUrl(cta.url)) e.ctaUrl ??= "El botón abre un enlace: escribe la dirección https://";
+  const n = obj(end.notify);
+  if (typeof n.consent === "string" && n.consent.trim() && Array.from(text(n.consent, "", 600)).length < 10)
+    e.consent = "El texto de autorización debe tener al menos 10 caracteres";
   return e;
 }
 

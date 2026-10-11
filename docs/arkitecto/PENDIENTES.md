@@ -24,3 +24,4 @@
 | P-27 | Notificación automática del pedido al WhatsApp de la tienda sin que el comprador toque nada: requiere WhatsApp Business API (Meta) o un correo/Telegram a la tienda. | D-36 | Andrés decide canal |
 | P-28 | Ideas de las referencias (ILP / HAM LATAM): contador de espectadores, ícono WhatsApp y corazones en la barra, tarjeta flotante del producto, ventana de oferta con cuenta regresiva, packs con talla/color por unidad y subtotal/descuento/total. | Referencias de Andrés | Andrés prioriza |
 | P-29 | Contactos (leads): plazo de conservación y borrado a petición (Ley 1581); hoy no se purgan. | D-35 | Andrés (con P-21) |
+| P-30 | Contactos: confirmar el número o correo (doble opt-in) antes de usarlo en remarketing; hoy cualquiera puede inscribir el dato de otra persona. | A-008 H-06 | Andrés decide canal (con P-27) |

@@ -21,11 +21,15 @@ create table if not exists leads (
   campaign_id   uuid references campaigns(id) on delete set null,
   email         text check (email is null or (length(email) <= 254 and email ~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')),
   whatsapp      text check (whatsapp is null or whatsapp ~ '^57[0-9]{10}$'),
-  consent_text  text not null check (length(consent_text) between 10 and 600 and consent_text !~ '[[:cntrl:]]'),
+  consent_text  text not null check (length(consent_text) between 10 and 600 and consent_text !~ '[[:cntrl:]]'
+                                     and consent_text !~ '[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]'),  -- A-008 H-07
   created_at    timestamptz not null default now(),
   check (email is not null or whatsapp is not null)
 );
 create index if not exists leads_brand_created on leads (brand_id, created_at desc);
+-- Un contacto por marca (A-008 H-06): repetir el mismo número o correo no crea filas nuevas.
+create unique index if not exists leads_brand_whatsapp on leads (brand_id, whatsapp) where whatsapp is not null;
+create unique index if not exists leads_brand_email on leads (brand_id, lower(email)) where email is not null;
 alter table leads enable row level security;
 revoke all on leads from public;
 
@@ -112,7 +116,9 @@ begin
     end if;
   end loop;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
-    grant select, insert on leads to service_role;
+    -- Solo lo que usa la app (A-008 H-09): leer, crear y borrar (derecho de supresión, Ley 1581).
+    revoke all on leads from service_role;
+    grant select, insert, delete on leads to service_role;
     grant execute on function save_campaign(jsonb) to service_role;
   end if;
 end $$;

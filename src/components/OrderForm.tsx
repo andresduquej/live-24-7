@@ -41,6 +41,8 @@ export default function OrderForm({ slug, product, priceCop = 0, whatsapp, showF
 
   async function submit(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
+    // Enter en el paso 1 avanza, no envía (A-008 H-05).
+    if (steps && step === 1) return next();
     const order = normalizeOrder({ ...Object.fromEntries(new FormData(ev.currentTarget)), producto: product });
     const found = validateOrder(order);
     setErrors(found);

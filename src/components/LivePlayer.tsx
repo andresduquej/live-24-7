@@ -123,7 +123,11 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
 
   // Nombre genérico del visitante, estable en este navegador.
   useEffect(() => {
-    let n = Number(localStorage.getItem("lv_viewer_n"));
+    // Almacenamiento bloqueado (modo privado, políticas): se usa un número nuevo (A-008 H-03).
+    let n = 0;
+    try {
+      n = Number(localStorage.getItem("lv_viewer_n"));
+    } catch {}
     if (!(n >= 100 && n <= 999)) {
       n = randomNumber();
       try {
@@ -315,7 +319,14 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
           onClose={() => setSheet(null)}
           aside={<a className="sheetopen" href={sheet.url} target="_blank" rel="noopener noreferrer">Abrir ↗</a>}
         >
-          <iframe className="sheetframe" src={sheet.url} title={sheet.title} referrerPolicy="strict-origin-when-cross-origin" />
+          <iframe
+            className="sheetframe"
+            src={sheet.url}
+            title={sheet.title}
+            referrerPolicy="strict-origin-when-cross-origin"
+            // Sin allow-top-navigation: la página externa no puede reemplazar el live (A-008 H-04).
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          />
         </Sheet>
       )}
     </main>

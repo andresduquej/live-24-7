@@ -118,7 +118,10 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
       return (revokedHashes.get(tokenHash) ?? 0) >= Date.now();
     },
     async createLead(l) {
-      if (leads.some((x) => x.requestId === l.requestId)) return { created: false };
+      const same = (x: StoredLead) =>
+        x.requestId === l.requestId ||
+        (x.brandId === l.brandId && ((l.whatsapp && x.whatsapp === l.whatsapp) || (l.email && x.email?.toLowerCase() === l.email.toLowerCase())));
+      if (leads.some(same)) return { created: false };
       const d = drafts.find((x) => x.id === l.campaignId);
       leads.unshift({ ...l, id: randomUUID(), createdAt: new Date().toISOString(), brand: d?.brand.name ?? "", campaign: d?.internalName ?? "" });
       return { created: true };

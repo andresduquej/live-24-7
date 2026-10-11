@@ -178,6 +178,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
           email: l.email, whatsapp: l.whatsapp, consent_text: l.consentText,
         }),
       });
+      // 409: ese WhatsApp o correo ya está inscrito en la marca (A-008 H-06) → no se duplica.
+      if (res.status === 409) return { created: false };
       const rows = await json<Row[]>(res, "contacto");
       return { created: rows.length === 1 };
     },

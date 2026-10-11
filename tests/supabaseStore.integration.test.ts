@@ -196,3 +196,19 @@ test("D-33/D-35: experiencia y comentarios de espectador se guardan; contactos i
   assert.ok(list.items.some((l) => l.whatsapp === "573001234567" && l.brand === "Marca Exp"));
   await assert.rejects(s.createLead({ ...lead, requestId: randomUUID(), whatsapp: null }));
 });
+
+test("A-008: un contacto por marca y sin caracteres de dirección en la autorización", opts, async () => {
+  const { emptyDraft } = await import("../src/lib/campaignDraft.ts");
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const d = emptyDraft();
+  Object.assign(d, { slug: "dup-" + Date.now(), internalName: "Dup", status: "published", youtubeId: "M7lc1UVf-VE" });
+  d.brand = { name: "Marca Dup", whatsapp: "" };
+  d.showWhatsapp = false;
+  d.product = { name: "Producto Dup", description: "", priceCop: 1000, active: true };
+  await s.saveCampaign(d);
+  const pub = (await s.getPublishedCampaign(d.slug))!;
+  const base = { brandId: pub.brandId, campaignId: pub.id, email: "Ana@X.co", whatsapp: null, consentText: "Autorizo el uso de mis datos" };
+  assert.equal((await s.createLead({ ...base, requestId: randomUUID() })).created, true);
+  assert.equal((await s.createLead({ ...base, requestId: randomUUID(), email: "ana@x.co" })).created, false);
+  await assert.rejects(s.createLead({ ...base, requestId: randomUUID(), email: "otra@x.co", consentText: "Autorizo \u202E el uso" }));
+});
