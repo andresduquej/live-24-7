@@ -1,0 +1,67 @@
+import { NextResponse } from "next/server";
+import { validateDraft, CAMPAIGN_STATUSES, type CampaignDraft } from "@/lib/campaignDraft";
+import { guardMutation } from "@/server/adminGuard";
+import { getStore, readBody } from "@/server/store";
+import { SlugTakenError } from "@/server/types";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const optId = (v: unknown) => (typeof v === "string" && (UUID.test(v) || v.startsWith("mem-")) ? v : undefined);
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+const int = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : NaN);
+
+/** Reconstruye el borrador campo a campo: nada del cliente pasa sin tipar. */
+function toDraft(b: Record<string, unknown>): CampaignDraft {
+  const brand = (b.brand ?? {}) as Record<string, unknown>;
+  const product = (b.product ?? {}) as Record<string, unknown>;
+  const comments = Array.isArray(b.comments) ? b.comments.slice(0, 301) : [];
+  return {
+    id: optId(b.id),
+    brand: { id: optId(brand.id), name: str(brand.name, 80), whatsapp: str(brand.whatsapp, 12).replace(/\D/g, "") },
+    product: {
+      id: optId(product.id),
+      name: str(product.name, 120),
+      description: str(product.description, 2001),
+      priceCop: int(product.priceCop),
+      active: product.active !== false,
+    },
+    slug: str(b.slug, 61),
+    internalName: str(b.internalName, 121),
+    muxPlaybackId: str(b.muxPlaybackId, 81).trim(),
+    videoSrc: str(b.videoSrc, 500).trim(),
+    posterUrl: str(b.posterUrl, 500).trim(),
+    startSeconds: int(b.startSeconds),
+    showForm: b.showForm !== false,
+    showWhatsapp: b.showWhatsapp !== false,
+    status: (CAMPAIGN_STATUSES as readonly string[]).includes(String(b.status)) ? (b.status as CampaignDraft["status"]) : "draft",
+    comments: comments.map((c) => {
+      const o = (c ?? {}) as Record<string, unknown>;
+      return { t: int(o.t), name: str(o.name, 40), text: str(o.text, 200) };
+    }),
+  };
+}
+
+export async function POST(req: Request) {
+  const denied = await guardMutation(req);
+  if (denied) return denied;
+  const raw = await readBody(req, 64_000);
+  if (raw === null) return NextResponse.json({ message: "Demasiado grande" }, { status: 413 });
+  let draft: CampaignDraft;
+  try {
+    draft = toDraft(JSON.parse(raw));
+  } catch {
+    return NextResponse.json({ message: "Solicitud no válida" }, { status: 400 });
+  }
+  const errors = validateDraft(draft);
+  if (draft.comments.some((c) => !Number.isInteger(c.t) || c.t < 0 || !c.name || !c.text)) errors.comments = "Hay comentarios incompletos";
+  if (Object.keys(errors).length) return NextResponse.json({ message: "Revisa los campos marcados", errors }, { status: 422 });
+  try {
+    const id = await getStore().saveCampaign(draft);
+    return NextResponse.json({ id }, { status: draft.id ? 200 : 201 });
+  } catch (err) {
+    if (err instanceof SlugTakenError) {
+      return NextResponse.json({ message: "Ese enlace ya está en uso", errors: { slug: "Ese enlace ya está en uso" } }, { status: 409 });
+    }
+    console.error("campañas:", err instanceof Error ? err.message : "error");
+    return NextResponse.json({ message: "No se pudo guardar. Intenta de nuevo." }, { status: 503 });
+  }
+}

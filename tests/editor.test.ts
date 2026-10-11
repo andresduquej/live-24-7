@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {
+  emptyDraft,
+  formatComments,
+  formatTime,
+  parseComments,
+  parseTime,
+  slugify,
+  validateDraft,
+  type CampaignDraft,
+} from "../src/lib/campaignDraft.ts";
+import { createMemoryStore } from "../src/server/memoryStore.ts";
+import { createSupabaseStore } from "../src/server/supabaseStore.ts";
+import { SlugTakenError } from "../src/server/types.ts";
+
+test("tiempos m:ss y h:mm:ss", () => {
+  assert.equal(parseTime("45"), 45);
+  assert.equal(parseTime("1:05"), 65);
+  assert.equal(parseTime("1:02:03"), 3723);
+  assert.equal(parseTime("1:75"), null);
+  assert.equal(parseTime("abc"), null);
+  assert.equal(formatTime(65), "1:05");
+  assert.equal(formatTime(3723), "1:02:03");
+});
+
+test("comentarios: ida y vuelta, orden y errores por línea", () => {
+  const { comments, errors } = parseComments("0:30 Equipo: Toca tienda\n\n0:02 Ana: ¡Hola: bienvenidos!\nmal formato");
+  assert.deepEqual(comments, [
+    { t: 2, name: "Ana", text: "¡Hola: bienvenidos!" },
+    { t: 30, name: "Equipo", text: "Toca tienda" },
+  ]);
+  assert.deepEqual(errors, ['Línea 4: usa el formato "0:12 Nombre: texto"']);
+  assert.equal(formatComments(comments), "0:02 Ana: ¡Hola: bienvenidos!\n0:30 Equipo: Toca tienda");
+});
+
+test("enlace sin tildes ni espacios", () => {
+  assert.equal(slugify("  Kit Bebé — Octubre 2026! "), "kit-bebe-octubre-2026");
+});
+
+function valid(): CampaignDraft {
+  return {
+    ...emptyDraft(),
+    brand: { name: "Tienda X", whatsapp: "573001234567" },
+    product: { name: "Kit", description: "", priceCop: 99900, active: true },
+    slug: "kit-" + randomUUID().slice(0, 8),
+    internalName: "Kit octubre",
+    videoSrc: "https://example.com/v.m3u8",
+    status: "published",
+    comments: [{ t: 2, name: "Ana", text: "Hola" }],
+  };
+}
+
+test("validación: borrador válido y errores claros", () => {
+  assert.deepEqual(validateDraft(valid()), {});
+  const e = validateDraft({ ...valid(), slug: "A B", videoSrc: "", muxPlaybackId: "", product: { ...valid().product, priceCop: 0 } });
+  assert.ok(e.slug && e.muxPlaybackId && e.productPrice);
+  assert.ok(validateDraft({ ...valid(), videoSrc: "javascript:alert(1)" }).videoSrc);
+  assert.ok(validateDraft({ ...valid(), showForm: false, showWhatsapp: false }).showForm);
+});
+
+test("memoria: crear, publicar, editar y enlace repetido", async () => {
+  const s = createMemoryStore();
+  const d = valid();
+  const id = await s.saveCampaign(d);
+  const pub = await s.getPublishedCampaign(d.slug);
+  assert.equal(pub?.product.priceCop, 99900);
+  const loaded = (await s.getCampaignDraft(id))!;
+  await s.saveCampaign({ ...loaded, product: { ...loaded.product, priceCop: 120000 } });
+  assert.equal((await s.getPublishedCampaign(d.slug))?.product.priceCop, 120000);
+  await assert.rejects(s.saveCampaign({ ...valid(), slug: d.slug }), SlugTakenError);
+});
+
+const url = process.env.TEST_REST_URL;
+const opts = { skip: !url && "TEST_REST_URL no definido" };
+
+test("BD: guardado atómico, edición, comentarios reemplazados y enlace repetido", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const d = valid();
+  const id = await s.saveCampaign(d);
+  const loaded = (await s.getCampaignDraft(id))!;
+  assert.equal(loaded.slug, d.slug);
+  assert.equal(loaded.brand.name, "Tienda X");
+  assert.deepEqual(loaded.comments, d.comments);
+  // Editar: nuevo precio y comentarios distintos
+  await s.saveCampaign({ ...loaded, product: { ...loaded.product, priceCop: 150000 }, comments: [{ t: 5, name: "B", text: "Otro" }] });
+  const again = (await s.getCampaignDraft(id))!;
+  assert.equal(again.product.priceCop, 150000);
+  assert.deepEqual(again.comments, [{ t: 5, name: "B", text: "Otro" }]);
+  assert.equal((await s.getPublishedCampaign(d.slug))?.product.priceCop, 150000);
+  // Enlace repetido
+  await assert.rejects(s.saveCampaign({ ...valid(), slug: d.slug }), SlugTakenError);
+  // Atomicidad: un comentario inválido para la BD no deja la campaña a medias
+  const bad = { ...valid(), comments: [{ t: 1, name: "x".repeat(41), text: "y" }] };
+  await assert.rejects(s.saveCampaign(bad));
+  assert.equal((await s.listCampaigns()).some((c) => c.slug === bad.slug), false);
+  // El listado la incluye
+  assert.ok((await s.listCampaigns()).some((c) => c.id === id));
+});

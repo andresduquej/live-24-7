@@ -4,6 +4,7 @@ import { adminConfig, SESSION_COOKIE, verifySession } from "@/server/auth";
 import { getStore } from "@/server/store";
 import { ORDER_STATUSES } from "@/server/types";
 import { formatCop } from "@/lib/campaigns";
+import AdminNav from "@/components/AdminNav";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
@@ -31,14 +32,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <main className="store admin">
+      <AdminNav current="pedidos" />
       <header className="adminbar">
         <h1>Pedidos ({data.total})</h1>
-        <div>
-          <a className="cta small" href="/api/admin/pedidos.csv">Descargar CSV</a>
-          <form method="post" action="/api/admin/logout" className="inline">
-            <button className="link" type="submit">Salir</button>
-          </form>
-        </div>
+        <a className="cta small" href="/api/admin/pedidos.csv">Descargar CSV</a>
       </header>
       {store.kind === "memory" && <p className="err">Modo local: los pedidos se pierden al reiniciar.</p>}
       {e === "estado" && <p className="err" role="alert">No se pudo cambiar el estado.</p>}
