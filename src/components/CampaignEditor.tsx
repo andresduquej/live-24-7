@@ -171,7 +171,8 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           <input
             inputMode="numeric"
             value={d.product.priceCop || ""}
-            onChange={(e) => setProduct("priceCop", Number(e.target.value.replace(/\D/g, "")) || 0)}
+            // "59.900,50" → 59900: se ignora la parte decimal (A-009 R3-04)
+            onChange={(e) => setProduct("priceCop", Number(e.target.value.split(",")[0].replace(/\D/g, "")) || 0)}
           />
           {err("productPrice")}
         </label>

@@ -36,14 +36,37 @@ export function normalizeOptions(raw: unknown, unitCop: number): ProductOptions 
       const qty = Number(o.qty), total = Number(o.totalCop);
       if (!Number.isInteger(qty) || qty < 2 || qty > MAX_QTY) continue;
       if (!Number.isInteger(total) || total <= 0 || total > 100_000_000) continue;
-      if (unitCop > 0 && total > qty * unitCop) continue; // un paquete nunca cuesta más que las unidades sueltas
       if (tiers.some((x) => x.qty === qty)) continue;
       tiers.push({ qty, totalCop: total, label: clean(o.label, 40) || `Pack x${qty}` });
       if (tiers.length >= 6) break;
     }
   }
   tiers.sort((a, b) => a.qty - b.qty);
-  return { sizes: list(r.sizes, 12, 20), colors: list(r.colors, 20, 24), tiers };
+  // Solo se ofrecen paquetes coherentes (A-009 R3-01/R3-03); el editor avisa con validateOptions.
+  const ok: PackTier[] = [];
+  for (const t of tiers) if (!tierProblem(t, ok[ok.length - 1], unitCop)) ok.push(t);
+  return { sizes: list(r.sizes, 12, 20), colors: list(r.colors, 20, 24), tiers: ok };
+}
+
+/** Descuento máximo de un paquete frente a las unidades sueltas (A-009 R3-01): evita precios mal escritos. */
+export const MAX_DISCOUNT = 0.7;
+
+/** Problema de un paquete respecto al anterior (ordenados por cantidad) o null si es coherente. */
+export function tierProblem(t: PackTier, prev: PackTier | undefined, unitCop: number): string | null {
+  if (!Number.isInteger(t.qty) || t.qty < 2 || t.qty > MAX_QTY) return `Paquete de ${t.qty}: la cantidad va de 2 a ${MAX_QTY}`;
+  if (!Number.isInteger(t.totalCop) || t.totalCop <= 0) return `Paquete de ${t.qty}: precio no válido`;
+  if (unitCop > 0) {
+    if (t.totalCop > t.qty * unitCop) return `Paquete de ${t.qty}: cuesta más que ${t.qty} unidades sueltas`;
+    if (t.totalCop < Math.ceil(t.qty * unitCop * (1 - MAX_DISCOUNT)))
+      return `Paquete de ${t.qty}: $${t.totalCop.toLocaleString("es-CO")} es más del ${MAX_DISCOUNT * 100} % de descuento. ¿Precio mal escrito?`;
+  }
+  const n = /x\s*(\d+)/i.exec(t.label)?.[1];
+  if (n && Number(n) !== t.qty) return `Paquete de ${t.qty}: la etiqueta «${t.label}» dice otra cantidad`;
+  if (prev) {
+    if (t.totalCop <= prev.totalCop) return `Paquete de ${t.qty}: debe costar más que el de ${prev.qty}`;
+    if (t.totalCop / t.qty > prev.totalCop / prev.qty) return `Paquete de ${t.qty}: sale más caro por unidad que el de ${prev.qty}`;
+  }
+  return null;
 }
 
 /** Paquetes que ve el comprador: 1 unidad + los configurados. */
@@ -93,9 +116,10 @@ export function parseTiers(text: string): { tiers: PackTier[]; errors: string[] 
   text.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line) return;
-    const m = /^(\d{1,2})\s*=\s*\$?\s*([\d.]+)\s*(.*)$/.exec(line);
-    if (!m) return void errors.push(`Paquete línea ${i + 1}: usa «3 = 60000 Pack x3»`);
-    tiers.push({ qty: Number(m[1]), totalCop: Number(m[2].replace(/\./g, "")), label: m[3].trim() || `Pack x${m[1]}` });
+    // Precio: 60000 o 60.000 (miles con punto). La etiqueta, si va, empieza tras un espacio y no por número.
+    const m = /^(\d{1,2})\s*=\s*\$?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:\s+(\D.*))?$/.exec(line);
+    if (!m) return void errors.push(`Paquete línea ${i + 1}: usa «3 = 60000 Pack x3» (sin espacios, comas ni «k» en el precio)`);
+    tiers.push({ qty: Number(m[1]), totalCop: Number(m[2].replace(/\./g, "")), label: m[3]?.trim() || `Pack x${m[1]}` });
   });
   return { tiers, errors };
 }
@@ -104,12 +128,12 @@ export const formatTiers = (t: PackTier[]) => t.map((x) => `${x.qty} = ${x.total
 
 /** Errores para el editor (lo que normalizeOptions descartaría en silencio). */
 export function validateOptions(o: ProductOptions, unitCop: number): string | null {
-  for (const t of o.tiers) {
-    if (!Number.isInteger(t.qty) || t.qty < 2 || t.qty > MAX_QTY) return `Paquete de ${t.qty}: la cantidad va de 2 a ${MAX_QTY}`;
-    if (!Number.isInteger(t.totalCop) || t.totalCop <= 0) return `Paquete de ${t.qty}: precio no válido`;
-    if (unitCop > 0 && t.totalCop > t.qty * unitCop) return `Paquete de ${t.qty}: cuesta más que ${t.qty} unidades sueltas`;
-  }
   if (new Set(o.tiers.map((t) => t.qty)).size !== o.tiers.length) return "Hay dos paquetes con la misma cantidad";
+  const sorted = [...o.tiers].sort((a, b) => a.qty - b.qty);
+  for (const [i, t] of sorted.entries()) {
+    const p = tierProblem(t, sorted[i - 1], unitCop);
+    if (p) return p;
+  }
   if (o.tiers.length > 6) return "Máximo 6 paquetes";
   if (o.sizes.length > 12 || o.colors.length > 20) return "Máximo 12 tallas y 20 colores";
   return null;

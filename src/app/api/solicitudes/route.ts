@@ -39,7 +39,15 @@ export async function POST(req: Request) {
     // Paquete y variantes: el precio lo calcula el servidor con la configuración del producto.
     const p = campaign.product;
     const q = quote(p.options, p.priceCop, Number(body.qty ?? 1));
-    if (!q) return NextResponse.json({ message: "Ese paquete ya no está disponible", errors: { qty: "Elige un paquete" } }, { status: 422 });
+    if (!q) return NextResponse.json({ message: "Ese paquete ya no está disponible.", stale: true }, { status: 409 });
+    // El comprador confirma un total: si la oferta cambió mientras llenaba el formulario, no se cobra
+    // otro precio en silencio (A-009 R3-02).
+    if (body.expectedTotalCop !== undefined && Number(body.expectedTotalCop) !== q.totalCop) {
+      return NextResponse.json(
+        { message: `El precio cambió: ahora es $ ${q.totalCop.toLocaleString("es-CO")}. Revisa y confirma de nuevo.`, stale: true, totalCop: q.totalCop },
+        { status: 409 },
+      );
+    }
     const { items, error } = validateItems(p.options, q.qty, body.items);
     if (error) return NextResponse.json({ message: error, errors: { items: error } }, { status: 422 });
     const base = {
@@ -51,7 +59,7 @@ export async function POST(req: Request) {
       try {
         const { order: saved, created } = await store.createOrder({ ...base, code: newCode() });
         return NextResponse.json(
-          { code: saved.code, stored: store.kind === "supabase", totalCop: saved.totalCop, quantity: saved.quantity },
+          { code: saved.code, stored: store.kind === "supabase", quote: { ...q, qty: saved.quantity, totalCop: saved.totalCop } },
           { status: created ? 201 : 200 },
         );
       } catch (err) {

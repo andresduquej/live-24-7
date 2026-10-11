@@ -40,3 +40,23 @@ test("pack: editor y mensaje de WhatsApp", () => {
   const t = orderWhatsappText("LV-1", { nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Cra 1 # 2-3", complemento: "", correo: "", producto: "Camiseta" }, quote(opts, 23000, 3)!, items);
   for (const s of ["Pack x3 (3 unidades)", "1) SM · Negro", "3) SM · Blanco", "*Subtotal:* $ 69.000", "*Descuento:* − $ 9.000", "*Total:* $ 60.000"]) assert.ok(t.includes(s), s);
 });
+
+test("A-009 R3-01: precios mal escritos en el editor se rechazan", () => {
+  for (const bad of ["3 = 60 000 Pack x3", "3 = 59,900", "3 = 60k", "3 = 59.90"]) assert.equal(parseTiers(bad).errors.length, 1, bad);
+  assert.deepEqual(parseTiers("3 = 60.000 Pack x3").tiers[0], { qty: 3, totalCop: 60000, label: "Pack x3" });
+  assert.deepEqual(parseTiers("3 = 60000").tiers[0], { qty: 3, totalCop: 60000, label: "Pack x3" });
+  // aunque llegara a la base, un paquete con >70 % de descuento no se ofrece
+  assert.equal(normalizeOptions({ tiers: [{ qty: 3, totalCop: 60 }] }, 23000).tiers.length, 0);
+  assert.match(validateOptions({ sizes: [], colors: [], tiers: [{ qty: 3, totalCop: 60, label: "x" }] }, 23000) ?? "", /descuento/);
+});
+
+test("A-009 R3-03: paquetes incoherentes (monotonía y etiqueta)", () => {
+  const t = (qty: number, totalCop: number, label = `Pack x${qty}`) => ({ qty, totalCop, label });
+  const v = (tiers: ReturnType<typeof t>[]) => validateOptions({ sizes: [], colors: [], tiers }, 23000);
+  assert.match(v([t(3, 45000), t(4, 40000, "Pack x3")]) ?? "", /etiqueta|más que/);
+  assert.match(v([t(3, 45000), t(4, 40000)]) ?? "", /más que el de 3/);
+  assert.match(v([t(3, 45000), t(6, 135000)]) ?? "", /por unidad/); // 22.500 c/u > 15.000 c/u
+  assert.equal(v([t(3, 60000), t(6, 108000)]), null);
+  // normalizeOptions descarta los incoherentes en vez de ofrecerlos
+  assert.deepEqual(normalizeOptions({ tiers: [t(3, 45000), t(6, 140000)] }, 23000).tiers.map((x) => x.qty), [3]);
+});

@@ -68,6 +68,7 @@ export default function OrderForm({ slug, product, priceCop = 0, options = empty
   const [stored, setStored] = useState(true);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const [dpto, setDpto] = useState("");
   // Un id por pedido: si la red falla y se reintenta, el servidor no lo duplica.
   const requestId = useRef<string | null>(null);
@@ -112,18 +113,21 @@ export default function OrderForm({ slug, product, priceCop = 0, options = empty
       const res = await fetch("/api/solicitudes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [] }),
+        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop }),
       });
       const data = await res.json();
       if (!res.ok) {
         setErrors(data.errors ?? {});
-        if (steps && (data.errors?.items || data.errors?.qty)) setStep(first);
+        // La oferta cambió (precio o paquete): hay que recargar para ver la vigente (A-009 R3-02).
+        if (data.stale) setStale(true);
+        else if (steps && data.errors?.items) setStep(first);
         setFailure(data.message ?? "No se pudo enviar. Intenta de nuevo.");
         return;
       }
       track(slug, "form_submit");
       setStored(data.stored !== false);
-      setSent({ order, q, items: validateItems(options, q.qty, items).items });
+      // Lo que muestra la confirmación y el WhatsApp es lo que guardó el servidor.
+      setSent({ order, q: (data.quote as Quote) ?? q, items: validateItems(options, q.qty, items).items });
       setCode(data.code);
     } catch {
       setFailure("Sin conexión. Intenta de nuevo.");
@@ -243,7 +247,8 @@ export default function OrderForm({ slug, product, priceCop = 0, options = empty
             {FIELDS.slice(2).map((f) => field(f))}
             {steps && hasPick ? <Totals q={q} /> : <p className="method">Pago: <strong>contra entrega</strong></p>}
             {failure && <p className="err" role="alert">{failure}</p>}
-            <button type="submit" className="cta" disabled={sending}>
+            {stale && <button type="button" className="cta" onClick={() => window.location.reload()}>Ver la oferta actualizada</button>}
+            <button type="submit" className="cta" disabled={sending || stale}>
               {sending ? "Enviando…" : `Confirmar pedido · ${formatCop(q.totalCop)}`}
             </button>
           </fieldset>
