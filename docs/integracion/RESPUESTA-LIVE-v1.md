@@ -76,3 +76,15 @@ Live consulta el estado a la tienda (GET, contrato §5.3); no habla con Pancake.
   3. Si un pedido no llega a Pancake (error o caída), reintentarlo y mostrar una alerta. Nunca pasarlo a mano.
   4. Ampliar `GET /integracion/live/pedidos/{clave}` (contrato §5.3) con `guia`, `transportadora`, `rastreo` (URL) y `actualizado`, para que Live los muestre en su panel. Los campos son opcionales: `null` mientras no haya guía.
 - **Pendiente de probar con un pedido real:** en qué campo del webhook de Pancake llegan el número de guía y la transportadora que asigna Dropi.
+
+## G. Implementado en Live (11 oct 2026): detalles que la tienda necesita
+| Tema | Cómo quedó |
+|---|---|
+| Activación por marca | `brands.store_key` (p. ej. `ropademo`) + `TIENDA_URL` + `TIENDA_TOKEN_<CLAVE>` en el `.env` de Live. Sin token, la marca sigue sin integrar. |
+| Envío | Cola en Postgres. El pedido y su envío se guardan en la misma transacción. Con upsell, el envío sale cuando el comprador acepta o rechaza, o a más tardar 16 min después. El cuerpo se congela en el primer intento. |
+| Reintentos | 1 min, 5 min, 15 min, 1 h y luego cada 6 h, hasta 72 h; después «sin enviar» con el botón «Reintentar». 8 s por llamada. Varias instancias de Live no duplican envíos (arriendo en la base). |
+| 401 | El pedido queda en «revisar configuración» y se vuelve a intentar cada 6 h (no se pierde). |
+| `422 politica_desactualizada` | **Ajuste a B1:** Live refresca la política para los compradores siguientes, pero **no reenvía ese pedido con una versión que el comprador no aceptó**. Queda «por revisar» para que la marca lo confirme por WhatsApp. Pedimos aceptar la versión anterior con un margen de 24 h, como ofrecieron, para que esto casi nunca pase. |
+| Consulta de estado | `GET /integracion/live/pedidos/{clave}` cada 10 min durante 30 días. Live lee `codigo`, `estado`, `totalCOP` y, si vienen, **`guia`, `transportadora` y `rastreo` (URL https)**. |
+| Supresión | `POST https://live.<dominio>/api/integracion/tienda/supresion`. Cabeceras: `X-Fecha` (ISO-8601 o segundos Unix, ±5 min) y `X-Firma` = HMAC-SHA256 en hex de `«<X-Fecha>.<cuerpo exacto>»`, con el secreto `TIENDA_HMAC_<CLAVE>` (mínimo 16 caracteres). Cuerpo: `{"pedidoLive":"LV-…"}` o `{"whatsapp":"3…"}`. Respuestas: 200 `{ok, registros}`, 401 firma inválida o fecha vencida, 409 firma repetida, 422 datos. Live anonimiza los pedidos (conserva montos y estados) y borra los contactos «Avísame». |
+| Simulador | `live-24-7/scripts/tienda-sim.ts` implementa el contrato tal como lo entendemos (paquete con recargo de talla + upsell con precio de oferta). La tienda puede usarlo para comparar respuestas. |

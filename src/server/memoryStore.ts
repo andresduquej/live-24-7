@@ -45,7 +45,7 @@ function watchedMinutes(evs: (NewEvent & { at: number })[]): number {
   return Math.round((seconds / 60) * 10) / 10;
 }
 
-export function createMemoryStore(): Store & { events: NewEvent[] } {
+export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStoreKey(brandId: string, key: string | null): void } {
   const orders: StoredOrder[] = [];
   const attempts = new Map<string, number[]>();
   const events: (NewEvent & { at: number })[] = [];
@@ -55,6 +55,10 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
   let loginSeq = 0;
   const revokedHashes = new Map<string, number>();
   const leads: StoredLead[] = [];
+  type Out = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string; nextAt: number; lockedUntil?: number; done?: boolean };
+  const outbox = new Map<string, Out>();
+  const brandKeys = new Map<string, string>();
+  const nonces = new Set<string>();
   return {
     kind: "memory",
     events,
@@ -64,6 +68,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
       return {
         id: d.id!,
         brandId: d.brand.id!,
+        storeKey: brandKeys.get(d.brand.id!) ?? null,
         slug: d.slug,
         brand: d.brand.name,
         video: {
@@ -90,6 +95,8 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
         totalCop: order.totalCop ?? order.priceCop * quantity - discountCop + extrasCop,
         id: randomUUID(), status: "capturado", createdAt: new Date().toISOString(),
       };
+      if (stored.storeState === "pendiente_envio")
+        outbox.set(stored.id, { orderId: stored.id, brandId: stored.brandId, body: null, attempts: 0, createdAt: stored.createdAt, nextAt: order.storeSendAfter ? Date.parse(order.storeSendAfter) : Date.now() });
       orders.push(stored);
       return { order: stored, created: true };
     },
@@ -140,6 +147,86 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
       if (!o || o._capi) return null;
       o._capi = true;
       return o.totalCop;
+    },
+    // Integración con la tienda: misma semántica que la base (pruebas y modo sin base).
+    async releaseOutbox(orderId) {
+      const o = outbox.get(orderId);
+      if (o && !o.body && !o.done) o.nextAt = Date.now();
+    },
+    async claimOutbox(limit, leaseSeconds) {
+      const now = Date.now();
+      const due = [...outbox.values()].filter((o) => !o.done && o.nextAt <= now && (o.lockedUntil ?? 0) < now).sort((a, b) => a.nextAt - b.nextAt).slice(0, limit);
+      for (const o of due) o.lockedUntil = now + leaseSeconds * 1000;
+      return due.map((o) => ({ orderId: o.orderId, brandId: o.brandId, body: o.body, attempts: o.attempts, createdAt: o.createdAt }));
+    },
+    async integrationContext(orderId) {
+      const order = orders.find((o) => o.id === orderId);
+      if (!order) return null;
+      const d = drafts.find((x) => x.id === order.campaignId) ?? drafts.find((x) => x.slug && orders.some((o) => o.campaignId === order.campaignId));
+      return {
+        order, storeKey: brandKeys.get(order.brandId) ?? null, slug: d?.slug ?? "",
+        options: normalizeOptions(d?.product.options, d?.product.priceCop ?? order.priceCop),
+        upsellSku: normalizeExperience(d?.experience).form.upsell.sku,
+      };
+    },
+    async freezeOutboxBody(orderId, body) {
+      const o = outbox.get(orderId);
+      if (o && !o.body) o.body = body;
+    },
+    async finishOutbox(orderId, r) {
+      const o = outbox.get(orderId);
+      if (!o) return;
+      o.attempts = r.attempts;
+      o.lockedUntil = undefined;
+      if (r.done) o.done = true;
+      else o.nextAt = (r.nextAt ?? new Date()).getTime();
+    },
+    async retryOutbox(orderId) {
+      const o = outbox.get(orderId);
+      if (!o || !o.done) return false;
+      Object.assign(o, { done: false, nextAt: Date.now(), attempts: 0 });
+      await this.updateStoreFields(orderId, { storeState: "pendiente_envio", storeError: null });
+      return true;
+    },
+    async updateStoreFields(orderId, f) {
+      const o = orders.find((x) => x.id === orderId);
+      if (!o) return;
+      for (const [k, v] of Object.entries(f)) if (v !== undefined) (o as Record<string, unknown>)[k] = v;
+    },
+    async ordersToPoll(limit) {
+      const since = Date.now() - 30 * 86400_000, before = Date.now() - 10 * 60_000;
+      return orders
+        .filter((o) => o.storeState === "enviado" && Date.parse(o.createdAt) > since && !["entregado", "rechazado", "cancelado"].includes(o.storeStatus ?? "")
+          && (!o.storeCheckedAt || Date.parse(o.storeCheckedAt) < before))
+        .slice(0, limit)
+        .map((o) => ({ id: o.id, requestId: o.requestId, brandId: o.brandId, storeKey: brandKeys.get(o.brandId) ?? null }));
+    },
+    async integratedBrands() {
+      return [...brandKeys.entries()].map(([id, storeKey]) => ({ id, storeKey }));
+    },
+    async useNonce(sigHash) {
+      if (nonces.has(sigHash)) return false;
+      nonces.add(sigHash);
+      return true;
+    },
+    async suppressSubject(brandId, orderCode, phone) {
+      let v = phone ? phone.replace(/\D/g, "").slice(-10) : null;
+      if (!v && orderCode) v = orders.find((o) => o.brandId === brandId && o.code === orderCode)?.telefono.slice(-10) ?? null;
+      let n = 0;
+      for (const o of orders) {
+        if (o.brandId !== brandId || (o as { suppressed?: boolean }).suppressed) continue;
+        if ((orderCode && o.code === orderCode) || (v && o.telefono.slice(-10) === v)) {
+          Object.assign(o, { nombres: "[suprimido]", telefono: "3000000000", direccion: "[suprimido]", complemento: "", correo: "", suppressed: true });
+          n++;
+        }
+      }
+      if (v) for (let i = leads.length - 1; i >= 0; i--) if (leads[i].brandId === brandId && (leads[i].whatsapp ?? "").replace(/\D/g, "").slice(-10) === v) { leads.splice(i, 1); n++; }
+      return n;
+    },
+    /** Solo pruebas: marcar una marca como integrada. */
+    setBrandStoreKey(brandId: string, key: string | null) {
+      if (key) brandKeys.set(brandId, key);
+      else brandKeys.delete(brandId);
     },
     async createLead(l) {
       const same = (x: StoredLead) =>

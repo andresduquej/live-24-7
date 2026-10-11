@@ -4,12 +4,14 @@ import OrderForm from "@/components/OrderForm";
 import { designStyle } from "@/lib/formStyle";
 import PixelsInit from "@/components/PixelsInit";
 import { getStore } from "@/server/store";
+import { withStorePolicy } from "@/server/storePolicy";
 
 export const dynamic = "force-dynamic";
 
 export default async function Store({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const c = await getStore().getPublishedCampaign(slug);
+  const found = await getStore().getPublishedCampaign(slug);
+  const c = found && (await withStorePolicy(found));
   if (!c) notFound();
   const design = c.experience.form;
   return (

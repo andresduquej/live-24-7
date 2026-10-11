@@ -34,7 +34,32 @@ export type CampaignMetrics = {
 };
 export type EventType = (typeof EVENT_TYPES)[number];
 
-export type StoredCampaign = Campaign & { id: string; brandId: string };
+/** storeKey: clave de la marca integrada con la tienda (null = sin integrar). */
+export type StoredCampaign = Campaign & { id: string; brandId: string; storeKey?: string | null };
+
+/** Estado del envío a la tienda (contrato integracion-live-v1 §6). */
+export const STORE_STATES = ["pendiente_envio", "enviado", "por_revisar", "rechazado_tienda", "sin_enviar", "config"] as const;
+export type StoreState = (typeof STORE_STATES)[number];
+export type StoreFields = {
+  storeState?: StoreState | null;
+  storeCode?: string | null;
+  storeStatus?: string | null;
+  storeTotalCop?: number | null;
+  storeError?: string | null;
+  storeGuide?: string | null;
+  storeCarrier?: string | null;
+  storeTrackingUrl?: string | null;
+  storeCheckedAt?: string | null;
+};
+export type OutboxRow = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string };
+/** Todo lo que se necesita para armar el envío de un pedido. */
+export type IntegrationContext = {
+  order: StoredOrder;
+  storeKey: string | null;
+  slug: string;
+  options: import("../lib/pricing.ts").ProductOptions;
+  upsellSku: string;
+};
 
 export type NewOrder = OrderInput & {
   requestId: string;
@@ -52,6 +77,11 @@ export type NewOrder = OrderInput & {
   upsellCop?: number;
   /** Autorización de datos (Ley 1581): texto exacto, versión (hash) y fecha ISO. */
   consent?: { text: string; version: string; at: string };
+  /** Integración con la tienda. */
+  daneCode?: string | null;
+  consentStoreVersion?: string | null;
+  storeState?: StoreState | null;
+  storeSendAfter?: string | null;
 };
 
 export type StoredOrder = NewOrder & {
@@ -63,7 +93,7 @@ export type StoredOrder = NewOrder & {
   id: string;
   status: OrderStatus;
   createdAt: string;
-};
+} & StoreFields;
 
 export type NewEvent = { campaignId: string; sessionId: string; type: EventType; atSecond: number | null };
 
@@ -104,6 +134,23 @@ export interface Store {
   addUpsell(orderId: string, name: string, cop: number, windowSeconds: number): Promise<number | null>;
   /** Reclama el envío de la conversión: total final la primera vez, null después. */
   claimConversion(orderId: string): Promise<number | null>;
+  // Integración con la tienda (P-36)
+  /** Adelanta el envío (el comprador ya resolvió el upsell). */
+  releaseOutbox(orderId: string): Promise<void>;
+  claimOutbox(limit: number, leaseSeconds: number): Promise<OutboxRow[]>;
+  integrationContext(orderId: string): Promise<IntegrationContext | null>;
+  freezeOutboxBody(orderId: string, body: Record<string, unknown>): Promise<void>;
+  /** done=true cierra el envío; si no, se reprograma en nextAt. */
+  finishOutbox(orderId: string, r: { done: boolean; nextAt?: Date; attempts: number; lastError?: string | null }): Promise<void>;
+  /** Vuelve a poner en cola un envío cerrado («Reintentar» del panel). */
+  retryOutbox(orderId: string): Promise<boolean>;
+  updateStoreFields(orderId: string, f: StoreFields & { status?: OrderStatus }): Promise<void>;
+  /** Pedidos enviados con estado no final, de los últimos 30 días, sin consultar hace 10 min. */
+  ordersToPoll(limit: number): Promise<{ id: string; requestId: string; brandId: string; storeKey: string | null }[]>;
+  integratedBrands(): Promise<{ id: string; storeKey: string }[]>;
+  /** Registra una firma; false si ya se usó. */
+  useNonce(sigHash: string, ttlSeconds: number): Promise<boolean>;
+  suppressSubject(brandId: string, orderCode: string | null, phone: string | null): Promise<number>;
 }
 
 export class SlugTakenError extends Error {}

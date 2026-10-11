@@ -1,6 +1,11 @@
 // Comprobaciones al arrancar en producción: si falta configuración crítica, el servidor no inicia
 // (mejor que arrancar con límites compartidos por todos o sin sal) — A-003 A3-02.
-export function register() {
+export async function register() {
+  // Envío de pedidos a la tienda y consulta de estados (solo con TIENDA_URL, en el servidor Node).
+  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.TIENDA_URL) {
+    const [{ startStoreSync }, { getStore }] = await Promise.all([import("./server/storeSync"), import("./server/store")]);
+    startStoreSync(getStore);
+  }
   if (process.env.NODE_ENV !== "production") return;
   // Prueba local (origen de bucle local) solo fuera de Vercel; se avisa siempre (A-004).
   // LOCAL_TEST_MODE=1: prueba en red privada (p. ej. Tailscale) sin https. Nunca aplica en Vercel.

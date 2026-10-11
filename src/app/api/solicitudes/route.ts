@@ -1,6 +1,8 @@
 import { NextResponse, after } from "next/server";
 import { dispatchPurchase, pixelCookies, upsellWindow } from "@/server/conversions";
 import { upsellToken } from "@/server/upsellToken";
+import { daneCode, tiendaConfig } from "@/server/tienda";
+import { storePolicyFor } from "@/server/storePolicy";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
 import { quote, validateItems, withExtras } from "@/lib/pricing";
@@ -57,7 +59,9 @@ export async function POST(req: Request) {
     if (body.consent !== true) {
       return NextResponse.json({ message: "Debes autorizar el tratamiento de tus datos", errors: { consent: "Debes autorizar el tratamiento de tus datos" } }, { status: 422 });
     }
-    const consentText = campaign.experience.form.consent.replaceAll("{marca}", campaign.brand);
+    // Marca integrada: el texto es la política vigente de la tienda (B1); si no, el de la campaña.
+    const policy = await storePolicyFor(campaign);
+    const consentText = policy ? policy.texto : campaign.experience.form.consent.replaceAll("{marca}", campaign.brand);
     const consent = {
       text: consentText,
       version: createHash("sha256").update(consentText).digest("hex").slice(0, 12),
@@ -66,6 +70,17 @@ export async function POST(req: Request) {
     const base = {
       ...order, requestId, campaignId: campaign.id, brandId: campaign.brandId,
       priceCop: p.priceCop, quantity: q.qty, items, discountCop: q.discountCop, extrasCop: q.extrasCop ?? 0, totalCop: q.totalCop, consent,
+      daneCode: daneCode(order.departamento, order.municipio),
+      // Marca integrada: el pedido se encola para la tienda en la misma transacción; con upsell, al cerrarse su ventana.
+      ...(tiendaConfig(campaign.storeKey)
+        ? {
+            storeState: "pendiente_envio" as const,
+            consentStoreVersion: policy?.version ?? null,
+            storeSendAfter: campaign.experience.form.upsell.enabled
+              ? new Date(Date.now() + (upsellWindow(campaign.experience.form.upsell.timerMinutes) + 5) * 1000).toISOString()
+              : null,
+          }
+        : {}),
     };
     // Si el código aleatorio choca con uno existente, se genera otro (A-001 H-17).
     for (let attempt = 0; ; attempt++) {

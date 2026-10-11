@@ -3,7 +3,40 @@
 
 export type PackTier = { qty: number; totalCop: number; label: string };
 /** sizeExtra: recargo por unidad según la talla (p. ej. { XXL: 5000 }) — D-45. */
-export type ProductOptions = { sizes: string[]; colors: string[]; tiers: PackTier[]; sizeExtra?: Record<string, number> };
+/** skus: «talla|color» → SKU de la tienda (integración, contrato §7). Sin variantes: clave «|». */
+export type ProductOptions = { sizes: string[]; colors: string[]; tiers: PackTier[]; sizeExtra?: Record<string, number>; skus?: Record<string, string> };
+export const SKU_RE = /^[A-Za-z0-9._-]{1,60}$/;
+export const skuKey = (size: string, color: string) => `${size}|${color}`;
+export const skuFor = (o: ProductOptions, size: string, color: string) => o.skus?.[skuKey(size, color)] ?? null;
+/** Combinaciones talla/color que necesitan SKU. */
+export function variantKeys(o: ProductOptions): string[] {
+  const sizes = o.sizes.length ? o.sizes : [""], colors = o.colors.length ? o.colors : [""];
+  return sizes.flatMap((s) => colors.map((c) => skuKey(s, c)));
+}
+/** Editor: una línea por variante «S | Negro = CAM-TF-S-NEG»; sin variantes «= CAM-TF». */
+export function parseSkus(text: string): { skus: Record<string, string>; errors: string[] } {
+  const skus: Record<string, string> = {};
+  const errors: string[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    const m = /^(.*?)=\s*([A-Za-z0-9._-]{1,60})$/.exec(line);
+    if (!m) return void errors.push(`SKU línea ${i + 1}: usa «S | Negro = CAM-TF-S-NEG»`);
+    const [size = "", color = ""] = m[1].split("|").map((x) => x.trim());
+    skus[skuKey(size, color)] = m[2];
+  });
+  return { skus, errors };
+}
+export const formatSkus = (o: ProductOptions) =>
+  variantKeys(o)
+    .map((k) => {
+      const [s, c] = k.split("|");
+      const label = [s, c].filter(Boolean).join(" | ");
+      return `${label}${label ? " " : ""}= ${o.skus?.[k] ?? ""}`;
+    })
+    .join("\n");
+/** Variantes sin SKU (para no publicar campañas de marcas integradas incompletas). */
+export const missingSkus = (o: ProductOptions) => variantKeys(o).filter((k) => !o.skus?.[k]);
 export const MAX_SIZE_EXTRA = 1_000_000;
 export type OrderItem = { size: string; color: string };
 export type Quote = { qty: number; unitCop: number; subtotalCop: number; discountCop: number; totalCop: number; label: string; extrasCop?: number };
@@ -25,7 +58,7 @@ function list(v: unknown, maxItems: number, maxLen: number): string[] {
 }
 
 export function emptyOptions(): ProductOptions {
-  return { sizes: [], colors: [], tiers: [], sizeExtra: {} };
+  return { sizes: [], colors: [], tiers: [], sizeExtra: {}, skus: {} };
 }
 
 /** Normaliza lo que llega de la base o del editor: sin duplicados, límites y paquetes coherentes con el precio. */
@@ -54,7 +87,14 @@ export function normalizeOptions(raw: unknown, unitCop: number): ProductOptions 
     const v = Number(rawExtra[sz]);
     if (Number.isInteger(v) && v > 0 && v <= MAX_SIZE_EXTRA) sizeExtra[sz] = v;
   }
-  return { sizes, colors: list(r.colors, 20, 24), tiers: ok, sizeExtra };
+  const colors = list(r.colors, 20, 24);
+  const rawSkus = r.skus && typeof r.skus === "object" && !Array.isArray(r.skus) ? (r.skus as Record<string, unknown>) : {};
+  const skus: Record<string, string> = {};
+  for (const k of variantKeys({ sizes, colors, tiers: [] })) {
+    const v = rawSkus[k];
+    if (typeof v === "string" && SKU_RE.test(v)) skus[k] = v;
+  }
+  return { sizes, colors, tiers: ok, sizeExtra, skus };
 }
 
 /** Recargo de una talla (0 si no tiene). */

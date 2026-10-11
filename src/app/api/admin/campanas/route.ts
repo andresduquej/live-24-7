@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { parseYouTubeId, validateDraft, CAMPAIGN_STATUSES, type CampaignDraft } from "@/lib/campaignDraft";
 import { checkYouTubeEmbed } from "@/server/youtube";
 import { normalizeExperience, validateExperience } from "@/lib/experience";
-import { normalizeOptions } from "@/lib/pricing";
+import { missingSkus, normalizeOptions } from "@/lib/pricing";
 import { guardMutation } from "@/server/adminGuard";
 import { getStore, readBody } from "@/server/store";
 import { InvalidDataError, NotFoundError, SlugTakenError } from "@/server/types";
@@ -82,6 +82,24 @@ export async function POST(req: Request) {
           ? "En YouTube Studio → Detalles → Mostrar más, activa «Permitir incorporación» (sección Licencia)"
           : "El video no existe o es privado (usa Público o No listado)";
       return NextResponse.json({ message: msg, errors: { youtubeId: msg } }, { status: 422 });
+    }
+  }
+  // Marca integrada con la tienda: no se publica sin SKU para cada talla/color y para el upsell (contrato §7).
+  if (draft.status === "published" && draft.brand.id) {
+    try {
+      const integrated = (await getStore().integratedBrands()).some((b) => b.id === draft.brand.id);
+      if (integrated) {
+        const missing = missingSkus(draft.product.options);
+        const upsellMissing = draft.experience.form.upsell.enabled && !draft.experience.form.upsell.sku;
+        if (missing.length || upsellMissing) {
+          const msg = missing.length
+            ? `Esta marca vende por la tienda: falta el SKU de ${missing.slice(0, 3).map((k) => k.split("|").filter(Boolean).join(" · ") || "el producto").join(", ")}${missing.length > 3 ? ` y ${missing.length - 3} más` : ""}`
+            : "Esta marca vende por la tienda: falta el SKU del producto del upsell";
+          return NextResponse.json({ message: msg, errors: { productSkus: msg } }, { status: 422 });
+        }
+      }
+    } catch {
+      return NextResponse.json({ message: "No se pudo comprobar la integración con la tienda. Intenta de nuevo." }, { status: 503 });
     }
   }
   try {

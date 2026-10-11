@@ -193,3 +193,13 @@ a{color:inherit}
 @keyframes vdot{70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @keyframes vnum{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.viewers::before,.vnum{animation:none}}
+
+/* Estado en la tienda (panel) */
+.storebox{margin:8px 0;padding:8px 10px;border-radius:10px;border:1px solid #e5e5e5;background:#fafafa;font-size:14px}
+.storebox p{margin:3px 0}
+.storebox.ok{border-color:#bbf7d0;background:#f0fdf4}
+.storebox.warn{border-color:#fde68a;background:#fffbeb}
+.storebox.bad{border-color:#fecaca;background:#fef2f2}
+.storebox code{font-size:13px}
+.storeacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.storeacts form{margin:0}

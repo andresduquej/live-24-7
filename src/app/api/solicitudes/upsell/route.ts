@@ -42,6 +42,8 @@ export async function POST(req: Request) {
       }
     }
     after(() => dispatchPurchase(store, orderId, campaign.experience.pixels, ctx));
+    // El comprador ya decidió: el pedido completo sale hacia la tienda sin esperar el fin de la ventana.
+    if (order.storeState === "pendiente_envio") await store.releaseOutbox(orderId).catch(() => {});
     return NextResponse.json({ totalCop: total, upsell: added });
   } catch (err) {
     console.error("upsell:", err instanceof Error ? err.message : "error");

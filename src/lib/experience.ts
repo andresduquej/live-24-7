@@ -35,6 +35,8 @@ export type Upsell = {
   declineLabel: string;
   /** Cuenta regresiva en minutos (0 = sin cuenta regresiva). */
   timerMinutes: number;
+  /** SKU del producto en la tienda (marcas integradas). */
+  sku: string;
 };
 export const FONTS = ["system", "inter", "poppins", "montserrat", "nunito", "playfair"] as const;
 export type FontKey = (typeof FONTS)[number];
@@ -151,6 +153,7 @@ export function defaultForm(): FormDesign {
       acceptLabel: "Sí, agregar a mi pedido",
       declineLabel: "No, gracias",
       timerMinutes: 5,
+      sku: "",
     },
   };
 }
@@ -331,6 +334,7 @@ export function normalizeForm(raw: unknown): FormDesign {
       acceptLabel: text(u.acceptLabel, d.upsell.acceptLabel, 40) || d.upsell.acceptLabel,
       declineLabel: text(u.declineLabel, d.upsell.declineLabel, 40) || d.upsell.declineLabel,
       timerMinutes: num(u.timerMinutes, 0, 15, d.upsell.timerMinutes),
+      sku: typeof u.sku === "string" && /^[A-Za-z0-9._-]{1,60}$/.test(u.sku.trim()) ? u.sku.trim() : "",
     },
   };
 }

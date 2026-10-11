@@ -1,0 +1,156 @@
+// Cliente de la tienda (Vendure) — contrato integracion-live-v1 (§5) + RESPUESTA-TIENDA-v1 (B1–B9).
+// Solo servidor. Red interna: TIENDA_URL (p. ej. http://api:3000). Token por marca: TIENDA_TOKEN_<CLAVE>.
+import { createHash } from "node:crypto";
+import daneCodes from "../data/dane.json" with { type: "json" };
+import { skuFor, type ProductOptions } from "../lib/pricing.ts";
+import type { IntegrationContext } from "./types.ts";
+
+type Fetch = typeof fetch;
+const DANE = daneCodes as Record<string, string>;
+export const daneCode = (departamento: string, municipio: string) => DANE[`${departamento}|${municipio}`] ?? null;
+
+export type TiendaConfig = { url: string; token: string; key: string };
+
+/** Configuración de una marca integrada; null si falta la URL o el token (la marca sigue sin integrar). */
+export function tiendaConfig(storeKey: string | null | undefined, env: Record<string, string | undefined> = process.env): TiendaConfig | null {
+  if (!storeKey || !/^[a-z0-9_]{2,30}$/.test(storeKey)) return null;
+  const url = env.TIENDA_URL?.replace(/\/$/, "");
+  const token = env[`TIENDA_TOKEN_${storeKey.toUpperCase()}`];
+  if (!url || !/^https?:\/\//.test(url) || !token) return null;
+  return { url, token, key: storeKey };
+}
+
+// ── Cuerpo del pedido (§5.2 + desglose de RESPUESTA-LIVE-v1) ─────────────────────────────────
+export class MissingSkuError extends Error {}
+
+export function buildOrderBody(ctx: IntegrationContext): Record<string, unknown> {
+  const o = ctx.order;
+  const opts: ProductOptions = ctx.options;
+  const hasVariants = opts.sizes.length > 0 || opts.colors.length > 0;
+  const units = hasVariants && o.items.length ? o.items : Array.from({ length: o.quantity }, () => ({ size: "", color: "" }));
+  const lines = new Map<string, { sku: string; cantidad: number; variante: string; upsell?: boolean }>();
+  for (const it of units) {
+    const sku = skuFor(opts, it.size, it.color);
+    if (!sku) throw new MissingSkuError(`Falta el SKU de ${[it.size, it.color].filter(Boolean).join(" · ") || "el producto"}`);
+    const l = lines.get(sku);
+    if (l) l.cantidad++;
+    else lines.set(sku, { sku, cantidad: 1, variante: [it.size, it.color].filter(Boolean).join(" · ") });
+  }
+  const lineas: Record<string, unknown>[] = [...lines.values()];
+  if (o.upsellCop && o.upsellName) {
+    if (!ctx.upsellSku) throw new MissingSkuError(`Falta el SKU del upsell (${o.upsellName})`);
+    lineas.push({ sku: ctx.upsellSku, cantidad: 1, variante: "", upsell: true });
+  }
+  const packCop = o.priceCop * o.quantity - o.discountCop;
+  return {
+    lineas,
+    ...(o.quantity > 1 ? { paquete: { nombre: o.discountCop > 0 ? `Pack x${o.quantity}` : `${o.quantity} unidades`, cantidad: o.quantity } } : {}),
+    cliente: { nombre: o.nombres, whatsapp: o.telefono.replace(/\D/g, "").slice(-10), correo: o.correo || null },
+    direccion: {
+      departamento: o.departamento, municipio: o.municipio, codigoDane: o.daneCode ?? daneCode(o.departamento, o.municipio),
+      direccion: o.direccion, complemento: o.complemento ?? "",
+    },
+    pago: "contra_entrega",
+    totalEsperadoCOP: o.totalCop,
+    desglose: { paqueteCOP: packCop, recargosTallaCOP: o.extrasCop ?? 0, upsellCOP: o.upsellCop ?? 0 },
+    consentimiento: {
+      texto: o.consent?.text ?? "", version: o.consentStoreVersion ?? o.consent?.version ?? "", aceptadoEn: o.consent?.at ?? o.createdAt,
+      medio: "live-24-7", mercadeo: false,
+    },
+    origen: { canal: "live", pedidoLive: o.code, "campaña": ctx.slug, "campañaId": o.campaignId },
+  };
+}
+
+// ── Llamadas ─────────────────────────────────────────────────────────────────────────────────
+export type PostResult =
+  | { kind: "ok"; code: string; totalCop: number | null; estado: string | null }
+  | { kind: "total_distinto"; totalCop: number | null }
+  | { kind: "clave_reutilizada" }
+  | { kind: "politica_desactualizada" }
+  | { kind: "rechazado"; error: string; detalle: string }
+  | { kind: "auth" }
+  | { kind: "temporal"; why: string };
+
+const short = (v: unknown, n = 120) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").slice(0, n) : "");
+const asInt = (v: unknown) => (Number.isInteger(Number(v)) && v !== null && v !== "" ? Number(v) : null);
+
+export async function postOrder(cfg: TiendaConfig, idempotencyKey: string, body: Record<string, unknown>, f: Fetch = fetch, timeoutMs = 8000): Promise<PostResult> {
+  let res: Response;
+  try {
+    res = await f(`${cfg.url}/integracion/live/pedidos`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${cfg.token}`, "idempotency-key": idempotencyKey, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    return { kind: "temporal", why: (e as Error).name === "TimeoutError" ? "tiempo agotado" : "sin conexión" };
+  }
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 200 || res.status === 201) {
+    if (typeof data.codigo !== "string" || !data.codigo) return { kind: "temporal", why: "respuesta sin código" };
+    return { kind: "ok", code: short(data.codigo, 60), totalCop: asInt(data.totalCOP), estado: normEstado(data.estado) };
+  }
+  if (res.status === 409) return data.error === "clave_reutilizada" ? { kind: "clave_reutilizada" } : { kind: "total_distinto", totalCop: asInt(data.totalCOP) };
+  if (res.status === 422) {
+    if (data.error === "politica_desactualizada") return { kind: "politica_desactualizada" };
+    return { kind: "rechazado", error: short(data.error, 40) || "datos", detalle: short(data.detalle) };
+  }
+  if (res.status === 401 || res.status === 403) return { kind: "auth" };
+  return { kind: "temporal", why: `HTTP ${res.status}` };
+}
+
+export type StoreOrderState = { code: string | null; estado: string | null; totalCop: number | null; guia: string | null; transportadora: string | null; rastreo: string | null };
+
+export async function getOrderState(cfg: TiendaConfig, idempotencyKey: string, f: Fetch = fetch, timeoutMs = 8000): Promise<StoreOrderState | "no_existe" | "auth" | null> {
+  try {
+    const res = await f(`${cfg.url}/integracion/live/pedidos/${encodeURIComponent(idempotencyKey)}`, {
+      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 404) return "no_existe";
+    if (res.status === 401 || res.status === 403) return "auth";
+    if (!res.ok) return null;
+    const d = (await res.json()) as Record<string, unknown>;
+    const url = typeof d.rastreo === "string" && /^https:\/\/[^\s]{4,490}$/.test(d.rastreo) ? d.rastreo : null;
+    return {
+      code: short(d.codigo, 60) || null, estado: normEstado(d.estado), totalCop: asInt(d.totalCOP),
+      guia: short(d.guia, 60) || null, transportadora: short(d.transportadora, 60) || null, rastreo: url,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const normEstado = (v: unknown) => (typeof v === "string" && /^[a-z_]{2,30}$/.test(v) ? v : null);
+/** B5: estados finales; cualquier otro (o desconocido) no es final. */
+export const FINAL_STORE_STATES = ["entregado", "rechazado", "cancelado"];
+
+// ── Política de datos de la tienda (B1), en caché 10 min ─────────────────────────────────────
+export type Policy = { texto: string; version: string };
+const policyCache = new Map<string, { p: Policy; at: number }>();
+export function clearPolicyCache() {
+  policyCache.clear();
+}
+
+export async function getPolicy(cfg: TiendaConfig, opts: { fetch?: Fetch; force?: boolean; ttlMs?: number } = {}): Promise<Policy | null> {
+  const hit = policyCache.get(cfg.key);
+  if (hit && !opts.force && Date.now() - hit.at < (opts.ttlMs ?? 600_000)) return hit.p;
+  try {
+    const res = await (opts.fetch ?? fetch)(`${cfg.url}/integracion/live/politica`, {
+      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return hit?.p ?? null;
+    const d = (await res.json()) as Record<string, unknown>;
+    const texto = typeof d.texto === "string" ? d.texto.trim().slice(0, 2000) : "";
+    const version = typeof d.version === "string" ? d.version.trim().slice(0, 64) : "";
+    if (texto.length < 10 || !version) return hit?.p ?? null;
+    const p = { texto, version };
+    policyCache.set(cfg.key, { p, at: Date.now() });
+    return p;
+  } catch {
+    return hit?.p ?? null; // si la tienda no responde se usa la última conocida
+  }
+}
+
+/** Huella del cuerpo (diagnóstico; la tienda compara con su propio hash). */
+export const bodyHash = (b: unknown) => createHash("sha256").update(JSON.stringify(b)).digest("hex");

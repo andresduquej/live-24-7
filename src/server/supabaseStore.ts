@@ -14,6 +14,8 @@ import type {
   Store,
   StoredCampaign,
   StoredOrder,
+  StoreFields,
+  OutboxRow,
 } from "./types.ts";
 
 type Fetch = typeof fetch;
@@ -71,8 +73,34 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       totalCop: Number(r.total_cop ?? r.price_cop),
       upsellName: r.upsell_name ? String(r.upsell_name) : null,
       upsellCop: Number(r.upsell_cop ?? 0),
+      daneCode: r.dane_code ? String(r.dane_code) : null,
+      consentStoreVersion: r.consent_store_version ? String(r.consent_store_version) : null,
+      consent: r.consent_text ? { text: String(r.consent_text), version: String(r.consent_version ?? ""), at: String(r.consent_at ?? "") } : undefined,
+      storeState: (r.store_state as StoredOrder["storeState"]) ?? null,
+      storeCode: (r.store_code as string) ?? null,
+      storeStatus: (r.store_status as string) ?? null,
+      storeTotalCop: r.store_total_cop == null ? null : Number(r.store_total_cop),
+      storeError: (r.store_error as string) ?? null,
+      storeGuide: (r.store_guide as string) ?? null,
+      storeCarrier: (r.store_carrier as string) ?? null,
+      storeTrackingUrl: (r.store_tracking_url as string) ?? null,
+      storeCheckedAt: (r.store_checked_at as string) ?? null,
     };
   }
+  const storeCols = (f: StoreFields & { status?: OrderStatus }) => {
+    const m: Record<string, unknown> = {};
+    const map: [keyof typeof f, string][] = [
+      ["storeState", "store_state"], ["storeCode", "store_code"], ["storeStatus", "store_status"], ["storeTotalCop", "store_total_cop"],
+      ["storeError", "store_error"], ["storeGuide", "store_guide"], ["storeCarrier", "store_carrier"],
+      ["storeTrackingUrl", "store_tracking_url"], ["storeCheckedAt", "store_checked_at"], ["status", "status"],
+    ];
+    for (const [k, col] of map) if (f[k] !== undefined) m[col] = f[k];
+    return m;
+  };
+  const toOutbox = (r: Row): OutboxRow => ({
+    orderId: String(r.order_id), brandId: String(r.brand_id), body: (r.body as Record<string, unknown>) ?? null,
+    attempts: Number(r.attempts ?? 0), createdAt: String(r.created_at),
+  });
 
   return {
     kind: "supabase",
@@ -80,7 +108,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async getPublishedCampaign(slug) {
       const q =
         "campaigns?select=id,brand_id,slug,mux_playback_id,video_src,youtube_id,poster_url,start_seconds,show_form,show_whatsapp,experience," +
-        "products!inner(name,description,price_cop,active,options),brands(name,whatsapp),scheduled_comments(at_second,display_name,body,kind)" +
+        "products!inner(name,description,price_cop,active,options),brands(name,whatsapp,store_key),scheduled_comments(at_second,display_name,body,kind)" +
         `&slug=eq.${encodeURIComponent(slug)}&status=eq.published&products.active=eq.true&limit=1`;
       const rows = await json<Row[]>(await call(q), "campaña");
       const r = rows[0];
@@ -112,6 +140,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         whatsapp: String(b.whatsapp ?? ""),
         options: { form: Boolean(r.show_form), whatsapp: Boolean(r.show_whatsapp) },
         experience: normalizeExperience(r.experience),
+        storeKey: b.store_key ? String(b.store_key) : null,
       } satisfies StoredCampaign;
     },
 
@@ -138,6 +167,10 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         consent_text: o.consent?.text ?? null,
         consent_version: o.consent?.version ?? null,
         consent_at: o.consent?.at ?? null,
+        dane_code: o.daneCode ?? null,
+        consent_store_version: o.consentStoreVersion ?? null,
+        store_state: o.storeState ?? null,
+        store_send_after: o.storeSendAfter ?? null,
       };
       // Idempotente: si request_id ya existe, no inserta nada (devuelve []).
       const res = await call("orders?on_conflict=request_id", {
@@ -207,6 +240,86 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       const res = await call("rpc/order_claim_conversion", { method: "POST", body: JSON.stringify({ p_order: orderId }) });
       const v = await json<number | null>(res, "conversión");
       return v === null ? null : Number(v);
+    },
+    async releaseOutbox(orderId) {
+      if (!/^[0-9a-f-]{36}$/i.test(orderId)) return;
+      const res = await call(`store_outbox?order_id=eq.${orderId}&body=is.null&done_at=is.null`, {
+        method: "PATCH", body: JSON.stringify({ next_at: new Date().toISOString() }), prefer: "return=minimal",
+      });
+      if (!res.ok) throw new StoreError(`liberar envío: HTTP ${res.status}`);
+    },
+    async claimOutbox(limit, leaseSeconds) {
+      const res = await call("rpc/outbox_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds }) });
+      return (await json<Row[]>(res, "cola")).map(toOutbox);
+    },
+    async integrationContext(orderId) {
+      if (!/^[0-9a-f-]{36}$/i.test(orderId)) return null;
+      const rows = await json<Row[]>(
+        await call(`orders?id=eq.${orderId}&select=*,brands(store_key),campaigns(slug,experience,products(options,price_cop))&limit=1`),
+        "contexto",
+      );
+      const r = rows[0];
+      if (!r) return null;
+      const c = r.campaigns as Row, p = c.products as Row, b = r.brands as Row;
+      return {
+        order: toOrder(r),
+        storeKey: b?.store_key ? String(b.store_key) : null,
+        slug: String(c.slug),
+        options: normalizeOptions(p.options, Number(p.price_cop)),
+        upsellSku: normalizeExperience(c.experience).form.upsell.sku,
+      };
+    },
+    async freezeOutboxBody(orderId, body) {
+      const res = await call(`store_outbox?order_id=eq.${orderId}&body=is.null`, { method: "PATCH", body: JSON.stringify({ body }), prefer: "return=minimal" });
+      if (!res.ok) throw new StoreError(`congelar envío: HTTP ${res.status}`);
+    },
+    async finishOutbox(orderId, r) {
+      const res = await call(`store_outbox?order_id=eq.${orderId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          attempts: r.attempts, last_error: r.lastError ?? null, locked_until: null,
+          ...(r.done ? { done_at: new Date().toISOString() } : { next_at: (r.nextAt ?? new Date()).toISOString() }),
+        }),
+        prefer: "return=minimal",
+      });
+      if (!res.ok) throw new StoreError(`cerrar envío: HTTP ${res.status}`);
+    },
+    async retryOutbox(orderId) {
+      if (!/^[0-9a-f-]{36}$/i.test(orderId)) return false;
+      const res = await call(`store_outbox?order_id=eq.${orderId}&done_at=not.is.null`, {
+        method: "PATCH", body: JSON.stringify({ done_at: null, next_at: new Date().toISOString(), attempts: 0, last_error: null }),
+        prefer: "return=representation",
+      });
+      const rows = await json<Row[]>(res, "reintentar");
+      if (rows.length) await this.updateStoreFields(orderId, { storeState: "pendiente_envio", storeError: null });
+      return rows.length > 0;
+    },
+    async updateStoreFields(orderId, f) {
+      const cols = storeCols(f);
+      if (!Object.keys(cols).length) return;
+      const res = await call(`orders?id=eq.${orderId}`, { method: "PATCH", body: JSON.stringify({ ...cols, updated_at: new Date().toISOString() }), prefer: "return=minimal" });
+      if (!res.ok) throw new StoreError(`estado tienda: HTTP ${res.status}`);
+    },
+    async ordersToPoll(limit) {
+      const since = new Date(Date.now() - 30 * 86400_000).toISOString();
+      const before = new Date(Date.now() - 10 * 60_000).toISOString();
+      const q = `orders?select=id,request_id,brand_id,brands(store_key)&store_state=eq.enviado&created_at=gt.${since}` +
+        `&and=(or(store_status.is.null,store_status.not.in.(entregado,rechazado,cancelado)),or(store_checked_at.is.null,store_checked_at.lt.${before}))` +
+        `&order=store_checked_at.asc.nullsfirst&limit=${Math.min(limit, 50)}`;
+      const rows = await json<Row[]>(await call(q), "pedidos a consultar");
+      return rows.map((r) => ({ id: String(r.id), requestId: String(r.request_id), brandId: String(r.brand_id), storeKey: (r.brands as Row)?.store_key ? String((r.brands as Row).store_key) : null }));
+    },
+    async integratedBrands() {
+      const rows = await json<Row[]>(await call("brands?select=id,store_key&store_key=not.is.null"), "marcas");
+      return rows.map((r) => ({ id: String(r.id), storeKey: String(r.store_key) }));
+    },
+    async useNonce(sigHash, ttlSeconds) {
+      const res = await call("rpc/nonce_use", { method: "POST", body: JSON.stringify({ p_hash: sigHash, p_ttl_seconds: ttlSeconds }) });
+      return (await json<boolean>(res, "firma")) === true;
+    },
+    async suppressSubject(brandId, orderCode, phone) {
+      const res = await call("rpc/suppress_subject", { method: "POST", body: JSON.stringify({ p_brand: brandId, p_order_code: orderCode, p_phone: phone }) });
+      return Number(await json<number>(res, "supresión"));
     },
     async createLead(l) {
       const res = await call("leads?on_conflict=request_id", {

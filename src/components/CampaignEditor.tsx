@@ -12,7 +12,7 @@ import {
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
 import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, TEMPLATES, TEMPLATE_KEYS, type Experience, type TemplateKey } from "@/lib/experience";
-import { formatSizes, formatTiers, parseSizes, parseTiers, splitList, validateOptions } from "@/lib/pricing";
+import { formatSizes, formatSkus, formatTiers, parseSizes, parseSkus, parseTiers, splitList, validateOptions } from "@/lib/pricing";
 
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
 
@@ -23,6 +23,7 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
   const [sizesText, setSizesText] = useState(formatSizes(initial.product.options));
   const [colorsText, setColorsText] = useState(initial.product.options.colors.join(", "));
   const [tiersText, setTiersText] = useState(formatTiers(initial.product.options.tiers));
+  const [skusText, setSkusText] = useState(Object.keys(initial.product.options.skus ?? {}).length ? formatSkus(initial.product.options) : "");
   const [errors, setErrors] = useState<DraftErrors>({});
   const [lineErrors, setLineErrors] = useState<string[]>([]);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -79,11 +80,12 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
     const tiers = parseTiers(tiersText);
     setLineErrors([...parsed.errors, ...tiers.errors]);
     const sz = parseSizes(sizesText);
-    const options = { sizes: sz.sizes, sizeExtra: sz.sizeExtra, colors: splitList(colorsText), tiers: tiers.tiers };
+    const sk = parseSkus(skusText);
+    const options = { sizes: sz.sizes, sizeExtra: sz.sizeExtra, colors: splitList(colorsText), tiers: tiers.tiers, skus: sk.skus };
     const draft = { ...d, product: { ...d.product, options }, comments: parsed.comments };
     const optErr = validateOptions(options, d.product.priceCop);
-    if (optErr || tiers.errors.length || sz.errors.length) {
-      setErrors({ productOptions: optErr ?? tiers.errors[0] ?? sz.errors[0] });
+    if (optErr || tiers.errors.length || sz.errors.length || sk.errors.length) {
+      setErrors({ productOptions: optErr ?? tiers.errors[0] ?? sz.errors[0] ?? sk.errors[0] });
       setMessage({ ok: false, text: "Revisa los paquetes del producto." });
       return;
     }
@@ -214,6 +216,23 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           <small className="hint">El comprador elige el paquete y la talla y el color de cada unidad. El descuento se calcula solo.</small>
           {err("productOptions")}
         </label>
+        <details className="skus" open={Boolean(skusText)}>
+          <summary>SKU de la tienda <small>(solo marcas que venden por la tienda)</small></summary>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              const sz = parseSizes(sizesText);
+              const current = parseSkus(skusText).skus;
+              setSkusText(formatSkus({ sizes: sz.sizes, colors: splitList(colorsText), tiers: [], skus: current }));
+            }}
+          >
+            Llenar la lista con las tallas y colores
+          </button>
+          <textarea rows={6} value={skusText} onChange={(e) => setSkusText(e.target.value)} placeholder={"S | Negro = CAM-TF-S-NEG\nXXL | Mandarina = CAM-TF-XXL-MAN"} spellCheck={false} />
+          <small className="hint">Una línea por talla y color: «talla | color = SKU». Si la marca está conectada a la tienda, la campaña no se publica mientras falte alguno.</small>
+          {err("productSkus")}
+        </details>
       </fieldset>
 
       <fieldset>
@@ -422,6 +441,7 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           <>
             {txt("Título", "form.upsell.title", x.form.upsell.title)}
             {txt("Producto", "form.upsell.productName", x.form.upsell.productName, { placeholder: "Collar a juego" })}
+            {txt("SKU en la tienda", "form.upsell.sku", x.form.upsell.sku, { placeholder: "COLLAR-CONCHAS", hint: "Solo si la marca vende por la tienda" })}
             {txt("Descripción", "form.upsell.description", x.form.upsell.description)}
             {txt("Foto (URL https)", "form.upsell.imageUrl", x.form.upsell.imageUrl, { placeholder: "https://…", errKey: "upsellImage" })}
             <div className="colors">
