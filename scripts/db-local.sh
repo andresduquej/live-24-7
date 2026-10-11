@@ -5,8 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NET=live247-net; PG=live247-pg; REST=live247-rest
-PG_PORT=55432; REST_PORT=55433
+# Variables opcionales para una segunda instancia aislada (p. ej. otra rama):
+#   DB_NAME=live247b PG_PORT=55442 REST_PORT=55443 bash scripts/db-local.sh up
+N="${DB_NAME:-live247}"
+NET=$N-net; PG=$N-pg; REST=$N-rest
+PG_PORT="${PG_PORT:-55432}"; REST_PORT="${REST_PORT:-55433}"
 psql() { docker exec -i "$PG" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 
 up() {
@@ -25,7 +28,7 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 SQL
-    psql < supabase/migrations/20261010000001_init.sql
+    for m in $(ls supabase/migrations/*.sql | grep -v '\.down\.sql$' | sort); do psql < "$m"; done
     psql < supabase/seed.sql
     # Rol equivalente a service_role de Supabase (ignora RLS) y usuario de PostgREST.
     psql <<'SQL'
