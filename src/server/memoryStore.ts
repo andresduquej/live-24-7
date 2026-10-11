@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { getCampaign } from "../lib/campaigns.ts";
 import { normalizeExperience } from "../lib/experience.ts";
+import { emptyOptions, normalizeOptions } from "../lib/pricing.ts";
 import type { CampaignDraft, CampaignSummary } from "../lib/campaignDraft.ts";
 import { SlugTakenError } from "./types.ts";
 import type { CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredLead, StoredOrder } from "./types.ts";
@@ -13,7 +14,7 @@ function seed(): CampaignDraft[] {
     {
       id: "mem-demo-bebes",
       brand: { id: "mem-brand-1", name: c.brand, whatsapp: c.whatsapp },
-      product: { id: "mem-product-1", name: c.product.name, description: c.product.description, priceCop: c.product.priceCop, active: true },
+      product: { id: "mem-product-1", name: c.product.name, description: c.product.description, priceCop: c.product.priceCop, active: true, options: emptyOptions() },
       slug: c.slug,
       internalName: "Demo",
       muxPlaybackId: c.video.playbackId ?? "",
@@ -72,7 +73,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
           poster: d.posterUrl || undefined,
           startTime: d.startSeconds,
         },
-        product: { name: d.product.name, priceCop: d.product.priceCop, description: d.product.description },
+        product: { name: d.product.name, priceCop: d.product.priceCop, description: d.product.description, options: normalizeOptions(d.product.options, d.product.priceCop) },
         comments: [...d.comments].sort((a, b) => a.t - b.t),
         whatsapp: d.brand.whatsapp,
         options: { form: d.showForm, whatsapp: d.showWhatsapp },
@@ -82,7 +83,12 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
     async createOrder(order: NewOrder) {
       const existing = orders.find((o) => o.requestId === order.requestId);
       if (existing) return { order: existing, created: false };
-      const stored: StoredOrder = { ...order, id: randomUUID(), status: "capturado", createdAt: new Date().toISOString() };
+      const quantity = order.quantity ?? 1, discountCop = order.discountCop ?? 0;
+      const stored: StoredOrder = {
+        ...order, quantity, items: order.items ?? [], discountCop,
+        totalCop: order.totalCop ?? order.priceCop * quantity - discountCop,
+        id: randomUUID(), status: "capturado", createdAt: new Date().toISOString(),
+      };
       orders.push(stored);
       return { order: stored, created: true };
     },

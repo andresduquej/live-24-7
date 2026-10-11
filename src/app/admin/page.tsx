@@ -50,7 +50,13 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
               </div>
               <p>{o.nombres} · <a href={`tel:${o.telefono}`}>{o.telefono}</a></p>
               <p>{o.direccion}{o.complemento ? `, ${o.complemento}` : ""} — {o.municipio}, {o.departamento}</p>
-              <p>{o.producto} · {formatCop(o.priceCop)}</p>
+              <p>
+                {o.producto} · {o.quantity > 1 ? `${o.quantity} × ${formatCop(o.priceCop)}` : formatCop(o.priceCop)}
+                {o.discountCop > 0 && ` − ${formatCop(o.discountCop)}`} · <strong>Total {formatCop(o.totalCop)}</strong>
+              </p>
+              {o.items.length > 0 && (
+                <p className="items">{o.items.map((it, i) => `${i + 1}) ${[it.size, it.color].filter(Boolean).join(" · ")}`).join("   ")}</p>
+              )}
               <form method="post" action="/api/admin/pedidos/estado" className="status">
                 <input type="hidden" name="id" value={o.id} />
                 <input type="hidden" name="p" value={page} />

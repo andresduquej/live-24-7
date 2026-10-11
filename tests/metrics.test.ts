@@ -63,7 +63,7 @@ test("métricas en BD: embudo, minutos y pedidos; 'watch' fuera de 1–60 lo rec
   const id = await s.saveCampaign({
     ...emptyDraft(),
     brand: { name: "Métricas", whatsapp: "573001234567" },
-    product: { name: "Producto métricas", description: "", priceCop: 1000, active: true },
+    product: { name: "Producto métricas", description: "", priceCop: 1000, active: true, options: { sizes: [], colors: [], tiers: [] } },
     slug: "met-" + randomUUID().slice(0, 8),
     internalName: "Métricas prueba",
     videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",

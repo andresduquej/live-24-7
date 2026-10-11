@@ -3,6 +3,7 @@
 import { InvalidDataError, NotFoundError, SlugTakenError } from "./types.ts";
 import type { CampaignDraft, CampaignStatus, CampaignSummary } from "../lib/campaignDraft.ts";
 import { normalizeExperience } from "../lib/experience.ts";
+import { normalizeOptions, type OrderItem } from "../lib/pricing.ts";
 import type {
   CampaignMetrics,
   NewEvent,
@@ -63,6 +64,10 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       correo: r.correo ? String(r.correo) : "",
       status: r.status as OrderStatus,
       createdAt: String(r.created_at),
+      quantity: Number(r.quantity ?? 1),
+      items: Array.isArray(r.items) ? (r.items as OrderItem[]) : [],
+      discountCop: Number(r.discount_cop ?? 0),
+      totalCop: Number(r.total_cop ?? r.price_cop),
     };
   }
 
@@ -72,7 +77,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async getPublishedCampaign(slug) {
       const q =
         "campaigns?select=id,brand_id,slug,mux_playback_id,video_src,youtube_id,poster_url,start_seconds,show_form,show_whatsapp,experience," +
-        "products!inner(name,description,price_cop,active),brands(name,whatsapp),scheduled_comments(at_second,display_name,body,kind)" +
+        "products!inner(name,description,price_cop,active,options),brands(name,whatsapp),scheduled_comments(at_second,display_name,body,kind)" +
         `&slug=eq.${encodeURIComponent(slug)}&status=eq.published&products.active=eq.true&limit=1`;
       const rows = await json<Row[]>(await call(q), "campaña");
       const r = rows[0];
@@ -92,7 +97,12 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
           poster: r.poster_url ? String(r.poster_url) : undefined,
           startTime: Number(r.start_seconds) || 0,
         },
-        product: { name: String(p.name), priceCop: Number(p.price_cop), description: String(p.description ?? "") },
+        product: {
+          name: String(p.name),
+          priceCop: Number(p.price_cop),
+          description: String(p.description ?? ""),
+          options: normalizeOptions(p.options, Number(p.price_cop)),
+        },
         comments: ((r.scheduled_comments as Row[]) ?? [])
           .map((c) => ({ t: Number(c.at_second), name: String(c.display_name), text: String(c.body), ...(c.kind === "viewer" ? { viewer: true } : {}) }))
           .sort((a, b) => a.t - b.t),
@@ -117,6 +127,10 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         direccion: o.direccion,
         complemento: o.complemento,
         correo: o.correo || null,
+        quantity: o.quantity ?? 1,
+        items: o.items ?? [],
+        discount_cop: o.discountCop ?? 0,
+        total_cop: o.totalCop ?? o.priceCop * (o.quantity ?? 1) - (o.discountCop ?? 0),
       };
       // Idempotente: si request_id ya existe, no inserta nada (devuelve []).
       const res = await call("orders?on_conflict=request_id", {
@@ -272,7 +286,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async getCampaignDraft(id): Promise<CampaignDraft | null> {
       const rows = await json<Row[]>(
         await call(
-          `campaigns?id=eq.${encodeURIComponent(id)}&select=*,brands(id,name,whatsapp),products(id,name,description,price_cop,active),scheduled_comments(at_second,display_name,body,kind)&limit=1`,
+          `campaigns?id=eq.${encodeURIComponent(id)}&select=*,brands(id,name,whatsapp),products(id,name,description,price_cop,active,options),scheduled_comments(at_second,display_name,body,kind)&limit=1`,
         ),
         "campaña",
       );
@@ -289,6 +303,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
           description: String(p.description ?? ""),
           priceCop: Number(p.price_cop),
           active: Boolean(p.active),
+          options: normalizeOptions(p.options, Number(p.price_cop)),
         },
         slug: String(r.slug),
         internalName: String(r.internal_name),
@@ -317,6 +332,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
           description: d.product.description,
           price_cop: d.product.priceCop,
           active: d.product.active,
+          options: normalizeOptions(d.product.options, d.product.priceCop),
         },
         slug: d.slug,
         internal_name: d.internalName.trim(),

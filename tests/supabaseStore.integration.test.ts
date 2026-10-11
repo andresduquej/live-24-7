@@ -178,7 +178,7 @@ test("D-33/D-35: experiencia y comentarios de espectador se guardan; contactos i
   const d = emptyDraft();
   Object.assign(d, { slug: "exp-" + Date.now(), internalName: "Exp", status: "published", youtubeId: "M7lc1UVf-VE" });
   d.brand = { name: "Marca Exp", whatsapp: "573001112233" };
-  d.product = { name: "Producto Exp", description: "", priceCop: 1000, active: true };
+  d.product = { name: "Producto Exp", description: "", priceCop: 1000, active: true, options: { sizes: [], colors: [], tiers: [] } };
   d.comments = [{ t: 1, name: "Ana", text: "hola" }, { t: 2, name: "Usuario #", text: "¿XL?", viewer: true }];
   d.experience.end.storeUrl = "https://tienda.example.co/";
   d.experience.joins.everySec = 20;
@@ -204,11 +204,26 @@ test("A-008: un contacto por marca y sin caracteres de dirección en la autoriza
   Object.assign(d, { slug: "dup-" + Date.now(), internalName: "Dup", status: "published", youtubeId: "M7lc1UVf-VE" });
   d.brand = { name: "Marca Dup", whatsapp: "" };
   d.showWhatsapp = false;
-  d.product = { name: "Producto Dup", description: "", priceCop: 1000, active: true };
+  d.product = { name: "Producto Dup", description: "", priceCop: 1000, active: true, options: { sizes: [], colors: [], tiers: [] } };
   await s.saveCampaign(d);
   const pub = (await s.getPublishedCampaign(d.slug))!;
   const base = { brandId: pub.brandId, campaignId: pub.id, email: "Ana@X.co", whatsapp: null, consentText: "Autorizo el uso de mis datos" };
   assert.equal((await s.createLead({ ...base, requestId: randomUUID() })).created, true);
   assert.equal((await s.createLead({ ...base, requestId: randomUUID(), email: "ana@x.co" })).created, false);
   await assert.rejects(s.createLead({ ...base, requestId: randomUUID(), email: "otra@x.co", consentText: "Autorizo \u202E el uso" }));
+});
+
+test("pack: pedido con paquete y variantes; la base rechaza totales incoherentes", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const base = {
+    code: "LV-PK" + Date.now().toString(36).toUpperCase(), campaignId: c.id, brandId: c.brandId, producto: "Camiseta", priceCop: 23000,
+    nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Cra 1 # 2-3", complemento: "", correo: "",
+  };
+  const items = [{ size: "SM", color: "Negro" }, { size: "LXL", color: "Blanco" }, { size: "SM", color: "Blanco" }];
+  const { order } = await s.createOrder({ ...base, requestId: randomUUID(), quantity: 3, items, discountCop: 9000, totalCop: 60000 });
+  assert.equal(order.totalCop, 60000);
+  assert.deepEqual(order.items, items);
+  await assert.rejects(s.createOrder({ ...base, code: base.code + "X", requestId: randomUUID(), quantity: 3, items, discountCop: 0, totalCop: 1000 }));
+  await assert.rejects(s.createOrder({ ...base, code: base.code + "Y", requestId: randomUUID(), quantity: 3, items: items.slice(0, 2), discountCop: 9000, totalCop: 60000 }));
 });

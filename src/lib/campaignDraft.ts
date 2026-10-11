@@ -1,5 +1,6 @@
 // Borrador de campaña del editor: tipos, validación y formato de comentarios. Compartido cliente/servidor.
 import { defaultExperience, validateExperience, type Experience } from "./experience.ts";
+import { emptyOptions, validateOptions, type ProductOptions } from "./pricing.ts";
 
 export const CAMPAIGN_STATUSES = ["draft", "published", "paused"] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
@@ -9,7 +10,7 @@ export type DraftComment = { t: number; name: string; text: string; viewer?: boo
 export type CampaignDraft = {
   id?: string;
   brand: { id?: string; name: string; whatsapp: string };
-  product: { id?: string; name: string; description: string; priceCop: number; active: boolean };
+  product: { id?: string; name: string; description: string; priceCop: number; active: boolean; options: ProductOptions };
   slug: string;
   internalName: string;
   muxPlaybackId: string;
@@ -74,7 +75,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 export function emptyDraft(): CampaignDraft {
   return {
     brand: { name: "", whatsapp: "" },
-    product: { name: "", description: "", priceCop: 0, active: true },
+    product: { name: "", description: "", priceCop: 0, active: true, options: emptyOptions() },
     slug: "",
     internalName: "",
     muxPlaybackId: "",
@@ -189,6 +190,8 @@ export function validateDraft(d: CampaignDraft): DraftErrors {
   if (d.status === "published" && !d.showForm && !d.showWhatsapp) e.showForm = "Activa el formulario o WhatsApp";
   if (d.showWhatsapp && !d.brand.whatsapp) e.brandWhatsapp = "Falta el WhatsApp de la marca";
   Object.assign(e, validateExperience(d.experience));
+  const optErr = d.product.options ? validateOptions(d.product.options, d.product.priceCop) : null;
+  if (optErr) e.productOptions = optErr;
   if (d.experience?.cta?.action === "whatsapp" && !d.brand.whatsapp) e.brandWhatsapp = "El botón abre WhatsApp: falta el número de la marca";
   if (d.experience?.cta?.action === "form" && !d.showForm && d.status === "published") e.showForm = "El botón abre el formulario: actívalo";
   return e;

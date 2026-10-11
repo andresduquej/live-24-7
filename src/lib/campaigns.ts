@@ -1,5 +1,6 @@
 // Datos de prueba del prototipo. Más adelante vendrán de la base de datos.
 import { defaultExperience, type Experience } from "./experience.ts";
+import { emptyOptions, type ProductOptions } from "./pricing.ts";
 
 export type ScheduledComment = {
   /** Segundo del video en que aparece. */
@@ -15,7 +16,7 @@ export type Campaign = {
   slug: string;
   brand: string;
   video: { src: string; playbackId?: string; youtubeId?: string; poster?: string; startTime?: number };
-  product: { name: string; priceCop: number; description: string };
+  product: { name: string; priceCop: number; description: string; options: ProductOptions };
   comments: ScheduledComment[];
   whatsapp: string; // formato internacional sin "+", ej. 573001234567
   options: { form: boolean; whatsapp: boolean };
@@ -34,6 +35,7 @@ const campaigns: Campaign[] = [
       name: "Kit de bienvenida para bebé",
       priceCop: 99900,
       description: "Producto de ejemplo para probar el recorrido completo.",
+      options: emptyOptions(),
     },
     comments: [
       { t: 2, name: "Ana", text: "¡Bienvenidos al live! 👋" },

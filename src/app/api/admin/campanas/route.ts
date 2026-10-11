@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { parseYouTubeId, validateDraft, CAMPAIGN_STATUSES, type CampaignDraft } from "@/lib/campaignDraft";
 import { checkYouTubeEmbed } from "@/server/youtube";
 import { normalizeExperience, validateExperience } from "@/lib/experience";
+import { normalizeOptions } from "@/lib/pricing";
 import { guardMutation } from "@/server/adminGuard";
 import { getStore, readBody } from "@/server/store";
 import { InvalidDataError, NotFoundError, SlugTakenError } from "@/server/types";
@@ -32,6 +33,8 @@ function toDraft(b: Record<string, unknown>): CampaignDraft {
       description: str(product.description, 2001),
       priceCop: int(product.priceCop),
       active: product.active !== false,
+      // unitCop 0: no descarta paquetes caros, para que validateDraft los avise en vez de borrarlos.
+      options: normalizeOptions(product.options, 0),
     },
     slug: str(b.slug, 61),
     internalName: str(b.internalName, 121),

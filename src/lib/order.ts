@@ -1,4 +1,5 @@
 // Validación del formulario de pedido (D-17). Se usa en el navegador y en el servidor.
+import { itemsText, type OrderItem, type Quote } from "./pricing.ts";
 import divipola from "../data/divipola.json" with { type: "json" };
 
 /** Departamentos y municipios oficiales (DANE, DIVIPOLA vía datos.gov.co). */
@@ -74,21 +75,22 @@ export function validateOrder(o: OrderInput): OrderErrors {
   return e;
 }
 
-/** Mensaje de WhatsApp con TODO el pedido, para la tienda (pedido de Andrés 2026-10-11). */
-export function orderWhatsappText(code: string, o: OrderInput, priceCop: number): string {
-  const lines = [
-    `Hola, acabo de hacer un pedido 🛍`,
-    ``,
-    `*Pedido:* ${code}`,
-    `*Producto:* ${o.producto}`,
-    `*Precio:* $ ${priceCop.toLocaleString("es-CO")}`,
-    `*Pago:* contra entrega`,
-    ``,
+/** Mensaje de WhatsApp con TODO el pedido, para la tienda (D-36): paquete, variantes, totales y entrega. */
+export function orderWhatsappText(code: string, o: OrderInput, q: Quote | number, items: OrderItem[] = []): string {
+  const quote: Quote = typeof q === "number" ? { qty: 1, unitCop: q, subtotalCop: q, discountCop: 0, totalCop: q, label: "1 unidad" } : q;
+  const cop = (n: number) => `$ ${n.toLocaleString("es-CO")}`;
+  const lines = [`Hola, acabo de hacer un pedido 🛍`, ``, `*Pedido:* ${code}`, `*Producto:* ${o.producto}`];
+  lines.push(quote.qty > 1 ? `*Cantidad:* ${quote.label} (${quote.qty} unidades)` : `*Cantidad:* 1 unidad`);
+  if (items.some((it) => it.size || it.color)) lines.push(`*Tallas / colores:*`, itemsText(items));
+  lines.push(`*Subtotal:* ${cop(quote.subtotalCop)}`);
+  if (quote.discountCop > 0) lines.push(`*Descuento:* − ${cop(quote.discountCop)}`);
+  lines.push(`*Total:* ${cop(quote.totalCop)}`, `*Pago:* contra entrega`, ``);
+  lines.push(
     `*Nombre:* ${o.nombres}`,
     `*Celular:* ${o.telefono}`,
     `*Dirección:* ${o.direccion}${o.complemento ? ` (${o.complemento})` : ""}`,
     `*Municipio:* ${o.municipio}, ${o.departamento}`,
-  ];
+  );
   if (o.correo) lines.push(`*Correo:* ${o.correo}`);
   return lines.join("\n");
 }

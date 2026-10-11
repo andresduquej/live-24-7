@@ -136,3 +136,21 @@ a{color:inherit}
 .step[hidden]{display:none}
 .consent{flex-direction:row!important;align-items:flex-start;gap:8px!important;font-size:12.5px!important;color:#555}
 .consent input{margin-top:2px;width:18px;height:18px;flex:none}
+
+/* Paquetes y variantes */
+.packs{display:flex;flex-direction:column;gap:8px}
+.pack{display:grid!important;grid-template-columns:auto 1fr auto;grid-template-areas:"r n p" "r s s";align-items:center;gap:2px 10px!important;border:2px solid #e3e3e3;border-radius:12px;padding:10px 12px;cursor:pointer}
+.pack.on{border-color:#ff2d55;background:#fff5f7}
+.pack input{grid-area:r;width:18px;height:18px;accent-color:#ff2d55}
+.packname{grid-area:n;font-weight:600}
+.packprice{grid-area:p;font-weight:800}
+.packsave{grid-area:s;font-size:12px;color:#1a8f4a;font-weight:600}
+.unit{display:grid;grid-template-columns:76px 1fr 1fr;gap:8px;align-items:center}
+.unit select{min-width:0}
+.unitn{font-size:13px;color:#666}
+.totals{margin:4px 0;padding:10px 12px;background:#f6f6f6;border-radius:12px;font-size:14px}
+.totals div{display:flex;justify-content:space-between;padding:3px 0}
+.totals dt,.totals dd{margin:0}
+.totals .disc{color:#1a8f4a}
+.totals .tot{font-weight:800;font-size:16px;border-top:1px solid #ddd;margin-top:4px;padding-top:7px}
+.orders .items{font-size:13px;color:#555}

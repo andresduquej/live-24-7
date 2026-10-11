@@ -1,6 +1,7 @@
 import { adminConfig, csvCell } from "@/server/auth";
 import { isAdmin } from "@/server/adminGuard";
 import { getStore } from "@/server/store";
+import { itemsText } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,11 @@ const COLUMNS = [
   ["createdAt", "Fecha"],
   ["status", "Estado"],
   ["producto", "Producto"],
-  ["priceCop", "Precio COP"],
+  ["priceCop", "Precio unitario COP"],
+  ["quantity", "Cantidad"],
+  ["itemsText", "Tallas / colores"],
+  ["discountCop", "Descuento COP"],
+  ["totalCop", "Total COP"],
   ["nombres", "Nombres"],
   ["telefono", "Teléfono"],
   ["departamento", "Departamento"],
@@ -35,7 +40,10 @@ export async function GET() {
     for (let page = 1; page <= MAX_PAGES; page++) {
       const res = await store.listOrders(page, PAGE); // orden estable: created_at desc, id desc
       total = res.total;
-      for (const o of res.items) lines.push(COLUMNS.map(([k]) => csvCell(o[k])).join(","));
+      for (const o of res.items) {
+        const row = { ...o, itemsText: itemsText(o.items).replace(/\n/g, " | ") };
+        lines.push(COLUMNS.map(([k]) => csvCell(row[k])).join(","));
+      }
       exported += res.items.length;
       if (page * PAGE >= res.total || res.items.length === 0) break;
     }

@@ -43,7 +43,7 @@ function valid(): CampaignDraft {
   return {
     ...emptyDraft(),
     brand: { name: "Tienda X", whatsapp: "573001234567" },
-    product: { name: "Kit", description: "", priceCop: 99900, active: true },
+    product: { name: "Kit", description: "", priceCop: 99900, active: true, options: { sizes: [], colors: [], tiers: [] } },
     slug: "kit-" + randomUUID().slice(0, 8),
     internalName: "Kit octubre",
     videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",

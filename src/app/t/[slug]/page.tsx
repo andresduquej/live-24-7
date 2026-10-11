@@ -21,6 +21,7 @@ export default async function Store({ params }: { params: Promise<{ slug: string
         slug={c.slug}
         product={c.product.name}
         priceCop={c.product.priceCop}
+        options={c.product.options}
         whatsapp={c.whatsapp}
         showForm={c.options.form}
         showWhatsapp={c.options.whatsapp}

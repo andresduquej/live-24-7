@@ -12,12 +12,17 @@ import {
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
 import type { Experience } from "@/lib/experience";
+import { formatTiers, parseTiers, splitList, validateOptions } from "@/lib/pricing";
 
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
 
 export default function CampaignEditor({ initial }: { initial: CampaignDraft }) {
   const [d, setD] = useState<CampaignDraft>(initial);
   const [commentsText, setCommentsText] = useState(formatComments(initial.comments));
+  // Variantes y paquetes como texto editable; se convierten al guardar.
+  const [sizesText, setSizesText] = useState(initial.product.options.sizes.join(", "));
+  const [colorsText, setColorsText] = useState(initial.product.options.colors.join(", "));
+  const [tiersText, setTiersText] = useState(formatTiers(initial.product.options.tiers));
   const [errors, setErrors] = useState<DraftErrors>({});
   const [lineErrors, setLineErrors] = useState<string[]>([]);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -57,8 +62,16 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
 
   async function save() {
     const parsed = parseComments(commentsText);
-    setLineErrors(parsed.errors);
-    const draft = { ...d, comments: parsed.comments };
+    const tiers = parseTiers(tiersText);
+    setLineErrors([...parsed.errors, ...tiers.errors]);
+    const options = { sizes: splitList(sizesText), colors: splitList(colorsText), tiers: tiers.tiers };
+    const draft = { ...d, product: { ...d.product, options }, comments: parsed.comments };
+    const optErr = validateOptions(options, d.product.priceCop);
+    if (optErr || tiers.errors.length) {
+      setErrors({ productOptions: optErr ?? tiers.errors[0] });
+      setMessage({ ok: false, text: "Revisa los paquetes del producto." });
+      return;
+    }
     const found = validateDraft(draft);
     setErrors(found);
     if (parsed.errors.length || Object.keys(found).length) {
@@ -170,6 +183,20 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
         <label className="check">
           <input type="checkbox" checked={d.product.active} onChange={(e) => setProduct("active", e.target.checked)} />
           Producto disponible
+        </label>
+        <label>
+          Tallas <small>(separadas por coma; vacío = sin tallas)</small>
+          <input value={sizesText} onChange={(e) => setSizesText(e.target.value)} placeholder="SM, LXL" />
+        </label>
+        <label>
+          Colores <small>(separados por coma; vacío = sin colores)</small>
+          <input value={colorsText} onChange={(e) => setColorsText(e.target.value)} placeholder="Negro, Blanco, Mandarina, Vinotinto" />
+        </label>
+        <label>
+          Paquetes <small>(uno por línea: cantidad = precio total nombre)</small>
+          <textarea rows={3} value={tiersText} onChange={(e) => setTiersText(e.target.value)} placeholder={"3 = 60000 Pack x3\n6 = 108000 Pack x6 (negocio)"} spellCheck={false} />
+          <small className="hint">El comprador elige el paquete y la talla y el color de cada unidad. El descuento se calcula solo.</small>
+          {err("productOptions")}
         </label>
       </fieldset>
 

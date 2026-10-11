@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
+import { quote, validateItems } from "@/lib/pricing";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { CodeConflictError } from "@/server/supabaseStore";
 
@@ -35,12 +36,24 @@ export async function POST(req: Request) {
     if (Object.keys(errors).length) {
       return NextResponse.json({ message: "Revisa los datos", errors }, { status: 422 });
     }
-    const base = { ...order, requestId, campaignId: campaign.id, brandId: campaign.brandId, priceCop: campaign.product.priceCop };
+    // Paquete y variantes: el precio lo calcula el servidor con la configuración del producto.
+    const p = campaign.product;
+    const q = quote(p.options, p.priceCop, Number(body.qty ?? 1));
+    if (!q) return NextResponse.json({ message: "Ese paquete ya no está disponible", errors: { qty: "Elige un paquete" } }, { status: 422 });
+    const { items, error } = validateItems(p.options, q.qty, body.items);
+    if (error) return NextResponse.json({ message: error, errors: { items: error } }, { status: 422 });
+    const base = {
+      ...order, requestId, campaignId: campaign.id, brandId: campaign.brandId,
+      priceCop: p.priceCop, quantity: q.qty, items, discountCop: q.discountCop, totalCop: q.totalCop,
+    };
     // Si el código aleatorio choca con uno existente, se genera otro (A-001 H-17).
     for (let attempt = 0; ; attempt++) {
       try {
         const { order: saved, created } = await store.createOrder({ ...base, code: newCode() });
-        return NextResponse.json({ code: saved.code, stored: store.kind === "supabase" }, { status: created ? 201 : 200 });
+        return NextResponse.json(
+          { code: saved.code, stored: store.kind === "supabase", totalCop: saved.totalCop, quantity: saved.quantity },
+          { status: created ? 201 : 200 },
+        );
       } catch (err) {
         if (err instanceof CodeConflictError && attempt < 3) continue;
         throw err;

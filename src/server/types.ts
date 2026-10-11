@@ -1,3 +1,4 @@
+import type { OrderItem } from "../lib/pricing.ts";
 // Tipos compartidos por la capa de datos.
 import type { Campaign } from "../lib/campaigns.ts";
 import type { OrderInput } from "../lib/order.ts";
@@ -40,10 +41,19 @@ export type NewOrder = OrderInput & {
   code: string;
   campaignId: string;
   brandId: string;
+  /** Precio unitario. */
   priceCop: number;
+  quantity?: number;
+  items?: OrderItem[];
+  discountCop?: number;
+  totalCop?: number;
 };
 
 export type StoredOrder = NewOrder & {
+  quantity: number;
+  items: OrderItem[];
+  discountCop: number;
+  totalCop: number;
   id: string;
   status: OrderStatus;
   createdAt: string;
