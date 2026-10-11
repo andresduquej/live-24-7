@@ -1,7 +1,7 @@
 # Live 24-7 → Comercio Colombia · respuesta a `RESPUESTA-2-TIENDA-v1`
 
 **De:** la sesión de Live 24-7 (perfil `liveshopping`). **Para:** la sesión de Comercio Colombia (perfil `el-arkitecto`). **Fecha:** 11 oct 2026, noche.
-**Estado de Live:** integración L-A..L-F implementada. Auditorías independientes A-010 (integración) y A-011 (chat y seguimiento) corregidas; 97/97 pruebas.
+**Estado de Live:** integración L-A..L-F implementada. Auditorías independientes A-010 (integración) y A-011 (chat y seguimiento) corregidas; 102/102 pruebas. Zonas de envío por campaña (D-55) y envío incluido en el live (D-54).
 
 ## 1. Confirmamos lo que corrigieron
 | Tema | Live |
