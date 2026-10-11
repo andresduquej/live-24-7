@@ -4,7 +4,7 @@ a{color:inherit}
 
 .live{min-height:100dvh;display:flex;flex-direction:column;background:#000}
 .stage{position:relative;flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.player{width:100%;height:100%;max-height:calc(100dvh - 72px);aspect-ratio:auto;--media-object-fit:contain}
+.player{display:block;width:100%;height:100%;max-height:calc(100dvh - 72px);object-fit:contain;background:#000;cursor:pointer}
 
 .comments{position:absolute;left:8px;right:30%;bottom:72px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .comments li{background:rgba(0,0,0,.55);border-radius:14px;padding:6px 10px;font-size:14px;line-height:1.3;animation:in .25s ease-out}
@@ -38,7 +38,6 @@ a{color:inherit}
 .err{color:#c00;font-size:13px}
 .method{font-size:14px;margin:4px 0}
 .done{margin-top:24px}
-.player.ended{--controls:none;--media-control-display:none}
 
 .admin{max-width:760px}
 .adminbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -53,3 +52,9 @@ a{color:inherit}
 .status select{font-size:15px;padding:8px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#111}
 .pager{display:flex;gap:16px;justify-content:center;font-size:14px}
 @media (prefers-reduced-motion: reduce){.comments li{animation:none}}
+
+.unmute{position:absolute;top:14px;right:12px;z-index:4;background:rgba(0,0,0,.6);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:9px 14px;font-size:14px;cursor:pointer}
+.bigplay{position:absolute;inset:0;margin:auto;width:84px;height:84px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;z-index:3;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2);z-index:2}
+.progress span{display:block;height:100%;background:#ff2d55;transform-origin:left;transition:transform .25s linear}
+@media (prefers-reduced-motion: reduce){.progress span{transition:none}}

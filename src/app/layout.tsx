@@ -10,7 +10,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Conexión anticipada al CDN de video para arrancar antes. */}
         <link rel="preconnect" href="https://stream.mux.com" crossOrigin="" />
-        <link rel="preconnect" href="https://test-streams.mux.dev" crossOrigin="" />
+        <link rel="preconnect" href="https://image.mux.com" />
       </head>
       <body>{children}</body>
     </html>

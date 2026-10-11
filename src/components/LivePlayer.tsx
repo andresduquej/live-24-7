@@ -2,73 +2,111 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import MuxPlayer from "@mux/mux-player-react";
-import type MuxPlayerElement from "@mux/mux-player";
+import MuxVideo from "@mux/mux-video-react";
 import { visibleComments, formatCop, type Campaign } from "@/lib/campaigns";
 import { track } from "@/lib/track";
 
+// Arranque rápido en móvil: empieza en calidad baja-media y sube sola según la red.
 const HLS_CONFIG = { startLevel: 1, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_000_000, startFragPrefetch: true };
 
 export default function LivePlayer({ campaign }: { campaign: Campaign }) {
-  const player = useRef<MuxPlayerElement>(null);
+  const video = useRef<HTMLVideoElement | undefined>(undefined);
   const played = useRef(false);
   const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   const [ended, setEnded] = useState(false);
+  const [paused, setPaused] = useState(true);
+  const [muted, setMuted] = useState(true);
+  // Si el navegador bloquea la reproducción automática (p. ej. ahorro de batería), mostrar el botón ▶.
+  const [autoplayGrace, setAutoplayGrace] = useState(true);
   const shown = visibleComments(campaign.comments, time);
   const storeHref = `/t/${campaign.slug}`;
   const slug = campaign.slug;
+  const { playbackId, src, poster, startTime } = campaign.video;
 
   useEffect(() => track(slug, "view"), [slug]);
+  useEffect(() => {
+    const t = setTimeout(() => setAutoplayGrace(false), 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   function replay() {
-    const el = player.current;
+    const el = video.current;
     if (!el) return;
     track(slug, "replay");
     setEnded(false);
-    el.currentTime = campaign.video.startTime ?? 0;
+    el.currentTime = startTime ?? 0;
     void el.play();
   }
 
-  // La fuente se asigna en el navegador DESPUÉS de la configuración HLS: el motor se crea al recibir
-  // la fuente y debe nacer ya con el arranque rápido (calidad baja-media que sube sola según la red).
-  const { playbackId, src } = campaign.video;
-  useEffect(() => {
-    const el = player.current;
+  function togglePlay() {
+    const el = video.current;
+    if (!el || ended) return;
+    if (el.paused) void el.play();
+    else el.pause();
+  }
+
+  function unmute() {
+    const el = video.current;
     if (!el) return;
-    el._hlsConfig = HLS_CONFIG;
-    if (playbackId) el.playbackId = playbackId;
-    else el.src = src;
-  }, [playbackId, src]);
+    el.muted = false;
+    setMuted(false);
+    if (el.paused) void el.play();
+  }
+
+  const source = playbackId ? { playbackId } : { src };
+  // Portada inmediata: la de la campaña o, con Mux, un fotograma del inicio (ligero, WebP).
+  const cover = poster ?? (playbackId ? `https://image.mux.com/${playbackId}/thumbnail.webp?time=${startTime ?? 0}&width=480` : undefined);
 
   return (
     <main className="live">
       <div className="stage">
-        <MuxPlayer
-          ref={player}
-          poster={campaign.video.poster}
-          startTime={campaign.video.startTime}
+        <MuxVideo
+          ref={video}
+          {...source}
+          _hlsConfig={HLS_CONFIG}
+          poster={cover}
+          startTime={startTime}
           streamType="on-demand"
           autoPlay="muted"
+          muted
           playsInline
           preload="auto"
           disableTracking
           disableCookies
+          className="player"
+          onClick={togglePlay}
           // El reloj de los comentarios es el del reproductor: respeta pausa, salto y reinicio.
-          onTimeUpdate={(e) => setTime((e.target as MuxPlayerElement).currentTime)}
-          onSeeking={(e) => setTime((e.target as MuxPlayerElement).currentTime)}
-          onPlay={() => {
+          onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+          onSeeking={(e) => setTime(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+          onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+          onPause={() => setPaused(true)}
+          onPlay={(e) => {
+            setPaused(false);
             setEnded(false);
             if (!played.current) {
               played.current = true;
-              track(slug, "play", player.current?.currentTime);
+              track(slug, "play", e.currentTarget.currentTime);
             }
           }}
-          onEnded={() => {
+          onEnded={(e) => {
             setEnded(true);
-            track(slug, "ended", player.current?.currentTime);
+            track(slug, "ended", e.currentTarget.currentTime);
           }}
-          className={ended ? "player ended" : "player"}
         />
+
+        {!ended && muted && (
+          <button type="button" className="unmute" onClick={unmute}>
+            🔇 Toca para activar el sonido
+          </button>
+        )}
+
+        {!ended && paused && (played.current || !autoplayGrace) && (
+          <button type="button" className="bigplay" onClick={togglePlay} aria-label="Reproducir">
+            <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z" /></svg>
+          </button>
+        )}
 
         {!ended && (
           <ul className="comments" aria-live="polite" aria-label="Mensajes de la marca">
@@ -79,6 +117,12 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
               </li>
             ))}
           </ul>
+        )}
+
+        {!ended && duration > 0 && (
+          <div className="progress" aria-hidden="true">
+            <span style={{ transform: `scaleX(${Math.min(1, time / duration)})` }} />
+          </div>
         )}
 
         {ended && (
