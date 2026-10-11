@@ -15,7 +15,6 @@
 | P-15 | Aplicar el esquema en Supabase real: ver GUIA-ACTIVAR-BD.md. | Guardar pedidos | Andrés → Arkitecto |
 | P-16 | Reintentar guardado en Hindsight (retain agota tiempo). Contenido en LECCIONES.md. | Memoria del perfil | Arkitecto |
 | P-17 | Medir arranque con un live real en Mux (meta < 1,5 s en 4G). Si no se cumple: segmentos más cortos / precarga del primer segmento. | D-23 | Arkitecto (requiere Mux + video) |
-| P-19 | Editor de campañas en el panel (hoy por SQL). | Operación | Arkitecto |
 | P-20 | Revocación de sesión del panel (época en BD) — A-001 H-13. | Seguridad | Arkitecto |
 | P-21 | Confirmar plazos de conservación (intentos 1 d, eventos 180 d, anonimizar pedidos cerrados a 365 d) y programar `purge_old_data()` a diario. | A7 / Ley 1581 | Andrés → Arkitecto |
 | P-22 | Al desplegar: `TRUSTED_PROXY=vercel`, `APP_ORIGIN=https://live.andresduquelabs.com`, `IP_HASH_SALT`. | Seguridad | Arkitecto |

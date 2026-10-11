@@ -58,3 +58,12 @@ Actualizado: 2026-10-10 (noche)
 | Auditoría A-001 | ⏳ En curso (sesión nueva, mismo modelo: independencia limitada) | docs/arkitecto/auditorias/A-001 |
 
 Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segmentos de 10 s). Falta medir con un live real en Mux.
+
+## Madrugada 2026-10-11 — verificado
+
+| Área | Estado | Evidencia |
+|---|---|---|
+| A-001 | ✅ 17 hallazgos corregidos, 4 parciales/decisión de Andrés | auditorias/A-001/evaluacion.md |
+| Permisos BD | ✅ anon/authenticated sin acceso, también a objetos futuros | `db-local.sh check` 14/14 |
+| Editor de campañas | ✅ Crear/editar marca, producto, video, opciones y comentarios; guardado atómico (función SQL); enlace repetido → aviso | 32/32 pruebas; navegador: campaña creada y visible en /v/ |
+| A-002 | ⏳ El primer intento se interrumpió (sin informe); relanzado | auditorias/A-002 |
