@@ -30,6 +30,7 @@ create table campaigns (
   internal_name      text not null,
   mux_playback_id    text check (mux_playback_id ~ '^[A-Za-z0-9]{10,80}$'),
   video_src          text check (video_src ~ '^https://'),  -- alternativa: URL HLS directa (pruebas)
+  youtube_id         text check (youtube_id ~ '^[A-Za-z0-9_-]{11}$'),  -- alternativa: video de YouTube (D-32)
   poster_url         text check (poster_url ~ '^https://'),
   start_seconds      integer not null default 0 check (start_seconds between 0 and 86400),
   show_form          boolean not null default true,
@@ -37,7 +38,7 @@ create table campaigns (
   status             text not null default 'draft' check (status in ('draft','published','paused')),
   video_delete_after date,                        -- D-18: conservar 6 meses
   created_at         timestamptz not null default now(),
-  check (mux_playback_id is not null or video_src is not null)
+  check (mux_playback_id is not null or video_src is not null or youtube_id is not null)
 );
 
 create table scheduled_comments (

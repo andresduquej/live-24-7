@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   formatComments,
+  parseYouTubeId,
   parseComments,
   slugify,
   validateDraft,
@@ -152,6 +153,12 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           Playback ID de Mux
           <input value={d.muxPlaybackId} onChange={(e) => set("muxPlaybackId", e.target.value.trim())} placeholder="lo da scripts/subir-video.mjs" />
           {err("muxPlaybackId")}
+        </label>
+        <label>
+          o video de YouTube (enlace o ID)
+          <input value={d.youtubeId} onChange={(e) => set("youtubeId", parseYouTubeId(e.target.value))} placeholder="https://youtu.be/…" />
+          <small className="hint">Público o No listado, con «Permitir inserción» activado.</small>
+          {err("youtubeId")}
         </label>
         <label>
           o URL HLS (solo pruebas)

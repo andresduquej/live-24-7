@@ -17,6 +17,7 @@ function seed(): CampaignDraft[] {
       internalName: "Demo",
       muxPlaybackId: c.video.playbackId ?? "",
       videoSrc: c.video.playbackId ? "" : c.video.src,
+      youtubeId: "",
       posterUrl: c.video.poster ?? "",
       startSeconds: c.video.startTime ?? 0,
       showForm: c.options.form,
@@ -61,6 +62,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
         video: {
           src: d.muxPlaybackId ? `https://stream.mux.com/${d.muxPlaybackId}.m3u8` : d.videoSrc,
           playbackId: d.muxPlaybackId || undefined,
+          youtubeId: d.youtubeId || undefined,
           poster: d.posterUrl || undefined,
           startTime: d.startSeconds,
         },

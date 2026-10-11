@@ -20,3 +20,4 @@
 | P-23 | Antes de producción: tope de login persistente (BD) y revocación de sesiones compartida entre instancias (A3-10, A3-03) | Arkitecto | ⏳ |
 | P-24 | Agregados diarios de métricas si se superan ~250 mil eventos/mes (hoy 90 d con 1 M eventos = 2,7 s, con caché de 60 s). | Rendimiento | Arkitecto |
 | P-25 | Mencionar la cookie técnica de medición (`lv_s`) en el aviso de privacidad de las landings (Ley 1581). | Aviso legal | Andrés |
+| P-26 | YouTube: activar «Permitir inserción» en EHZFnid4wC4 y repetir la prueba con video vertical real (recorte, anuncios, subtítulos automáticos) y en celular real (velocidad 4G). | Validar D-32 | Andrés → Arkitecto |

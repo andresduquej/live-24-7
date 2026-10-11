@@ -13,6 +13,7 @@ export type CampaignDraft = {
   internalName: string;
   muxPlaybackId: string;
   videoSrc: string;
+  youtubeId: string;
   posterUrl: string;
   startSeconds: number;
   showForm: boolean;
@@ -46,6 +47,25 @@ function allowedUrl(u: string, hosts: string[]): boolean {
 }
 
 export const MAX_SECONDS = 86_400;
+export const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** Acepta el ID o cualquier enlace de YouTube (youtu.be, watch?v=, shorts, live, embed). */
+export function parseYouTubeId(input: string): string {
+  const s = input.trim();
+  if (YT_ID.test(s)) return s;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.replace(/^(www\.|m\.)/, "");
+    let id = "";
+    if (host === "youtu.be") id = u.pathname.slice(1, 12);
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      id = u.searchParams.get("v") ?? u.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/)?.[1] ?? "";
+    }
+    return YT_ID.test(id) ? id : s;
+  } catch {
+    return s;
+  }
+}
 // Mismo criterio que [[:cntrl:]] de Postgres (incluye C1, p. ej. U+0085).
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
@@ -57,6 +77,7 @@ export function emptyDraft(): CampaignDraft {
     internalName: "",
     muxPlaybackId: "",
     videoSrc: "",
+    youtubeId: "",
     posterUrl: "",
     startSeconds: 0,
     showForm: true,
@@ -138,7 +159,9 @@ export function validateDraft(d: CampaignDraft): DraftErrors {
   if (!len(d.internalName.trim(), 1, 120)) e.internalName = "Ponle un nombre interno";
   if (d.muxPlaybackId && !/^[A-Za-z0-9]{10,80}$/.test(d.muxPlaybackId)) e.muxPlaybackId = "Playback ID de Mux no válido";
   if (d.videoSrc && !allowedUrl(d.videoSrc, VIDEO_HOSTS)) e.videoSrc = "Solo URLs https de Mux (stream.mux.com)";
-  if (!d.muxPlaybackId && !d.videoSrc) e.muxPlaybackId = "Falta el video: playback ID de Mux o URL";
+  if (d.youtubeId && !YT_ID.test(d.youtubeId)) e.youtubeId = "ID o enlace de YouTube no válido";
+  if ([d.muxPlaybackId, d.videoSrc, d.youtubeId].filter(Boolean).length > 1) e.youtubeId = "Usa una sola fuente de video";
+  if (!d.muxPlaybackId && !d.videoSrc && !d.youtubeId) e.muxPlaybackId = "Falta el video: Mux, URL o YouTube";
   if (d.posterUrl && !allowedUrl(d.posterUrl, IMAGE_HOSTS)) e.posterUrl = "Solo imágenes https de Mux (image.mux.com)";
   if (!Number.isInteger(d.startSeconds) || d.startSeconds < 0 || d.startSeconds > MAX_SECONDS) e.startSeconds = "Segundo de inicio no válido";
   if (!CAMPAIGN_STATUSES.includes(d.status)) e.status = "Estado no válido";

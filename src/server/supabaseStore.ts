@@ -64,7 +64,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
 
     async getPublishedCampaign(slug) {
       const q =
-        "campaigns?select=id,brand_id,slug,mux_playback_id,video_src,poster_url,start_seconds,show_form,show_whatsapp," +
+        "campaigns?select=id,brand_id,slug,mux_playback_id,video_src,youtube_id,poster_url,start_seconds,show_form,show_whatsapp," +
         "products!inner(name,description,price_cop,active),brands(name,whatsapp),scheduled_comments(at_second,display_name,body)" +
         `&slug=eq.${encodeURIComponent(slug)}&status=eq.published&products.active=eq.true&limit=1`;
       const rows = await json<Row[]>(await call(q), "campaña");
@@ -79,8 +79,9 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         slug: String(r.slug),
         brand: String(b.name),
         video: {
-          src: muxId ? `https://stream.mux.com/${muxId}.m3u8` : String(r.video_src),
+          src: muxId ? `https://stream.mux.com/${muxId}.m3u8` : String(r.video_src ?? ""),
           playbackId: muxId ?? undefined,
+          youtubeId: r.youtube_id ? String(r.youtube_id) : undefined,
           poster: r.poster_url ? String(r.poster_url) : undefined,
           startTime: Number(r.start_seconds) || 0,
         },
@@ -228,6 +229,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         internalName: String(r.internal_name),
         muxPlaybackId: String(r.mux_playback_id ?? ""),
         videoSrc: String(r.video_src ?? ""),
+        youtubeId: String(r.youtube_id ?? ""),
         posterUrl: String(r.poster_url ?? ""),
         startSeconds: Number(r.start_seconds) || 0,
         showForm: Boolean(r.show_form),
@@ -254,6 +256,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         internal_name: d.internalName.trim(),
         mux_playback_id: d.muxPlaybackId,
         video_src: d.videoSrc,
+        youtube_id: d.youtubeId,
         poster_url: d.posterUrl,
         start_seconds: d.startSeconds,
         show_form: d.showForm,

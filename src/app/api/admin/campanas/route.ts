@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { validateDraft, CAMPAIGN_STATUSES, type CampaignDraft } from "@/lib/campaignDraft";
+import { parseYouTubeId, validateDraft, CAMPAIGN_STATUSES, type CampaignDraft } from "@/lib/campaignDraft";
+import { checkYouTubeEmbed } from "@/server/youtube";
 import { guardMutation } from "@/server/adminGuard";
 import { getStore, readBody } from "@/server/store";
 import { InvalidDataError, NotFoundError, SlugTakenError } from "@/server/types";
@@ -35,6 +36,7 @@ function toDraft(b: Record<string, unknown>): CampaignDraft {
     internalName: str(b.internalName, 121),
     muxPlaybackId: str(b.muxPlaybackId, 81).trim(),
     videoSrc: str(b.videoSrc, 500).trim(),
+    youtubeId: parseYouTubeId(str(b.youtubeId, 200)),
     posterUrl: str(b.posterUrl, 500).trim(),
     startSeconds: int(b.startSeconds),
     showForm: b.showForm !== false,
@@ -61,6 +63,17 @@ export async function POST(req: Request) {
   }
   const errors = validateDraft(draft);
   if (Object.keys(errors).length) return NextResponse.json({ message: "Revisa los campos marcados", errors }, { status: 422 });
+  // YouTube: el video debe permitir la inserción en otros sitios, si no la página quedaría en negro (D-32).
+  if (draft.youtubeId) {
+    const yt = await checkYouTubeEmbed(draft.youtubeId);
+    if (yt !== "ok" && yt !== "unknown") {
+      const msg =
+        yt === "embed_disabled"
+          ? "En YouTube Studio → Detalles → Mostrar más, activa «Permitir inserción»"
+          : "El video no existe o es privado (usa Público o No listado)";
+      return NextResponse.json({ message: msg, errors: { youtubeId: msg } }, { status: 422 });
+    }
+  }
   try {
     const id = await getStore().saveCampaign(draft);
     return NextResponse.json({ id }, { status: draft.id ? 200 : 201 });

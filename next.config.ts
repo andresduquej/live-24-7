@@ -1,15 +1,18 @@
 import type { NextConfig } from "next";
 
 const MUX = "https://*.mux.com";
+const YT_SCRIPT = "https://www.youtube.com https://s.ytimg.com"; // API del reproductor (D-32)
+const YT_FRAME = "https://www.youtube-nocookie.com https://www.youtube.com";
 const TEST_STREAMS = "https://test-streams.mux.dev"; // solo la campaña de demostración
 
 // Política de contenido: solo recursos propios y de Mux. 'unsafe-inline' en scripts es necesario
 // para los scripts de arranque de Next sin nonces; no se permite eval ni orígenes externos de código.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline' ${YT_SCRIPT}`,
+  `frame-src ${YT_FRAME}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${MUX}`,
+  `img-src 'self' data: blob: ${MUX} https://i.ytimg.com`,
   `media-src 'self' blob: ${MUX} ${TEST_STREAMS}`,
   `connect-src 'self' ${MUX} ${TEST_STREAMS}`,
   "worker-src 'self' blob:",

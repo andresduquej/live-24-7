@@ -11,7 +11,7 @@ export type ScheduledComment = {
 export type Campaign = {
   slug: string;
   brand: string;
-  video: { src: string; playbackId?: string; poster?: string; startTime?: number };
+  video: { src: string; playbackId?: string; youtubeId?: string; poster?: string; startTime?: number };
   product: { name: string; priceCop: number; description: string };
   comments: ScheduledComment[];
   whatsapp: string; // formato internacional sin "+", ej. 573001234567

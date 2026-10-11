@@ -116,6 +116,27 @@ test("control C1 (U+0085) se rechaza igual que en Postgres (A-004)", () => {
   assert.ok(validateDraft({ ...valid(), comments: [{ t: 1, name: "A", text: "x\u0085y" }] }).comments);
 });
 
+
+test("YouTube: ID desde cualquier enlace y validación de fuente única (D-32)", async () => {
+  const { parseYouTubeId } = await import("../src/lib/campaignDraft.ts");
+  for (const u of ["EHZFnid4wC4", "https://youtu.be/EHZFnid4wC4", "https://youtu.be/EHZFnid4wC4?si=x",
+    "https://www.youtube.com/watch?v=EHZFnid4wC4&t=3", "https://m.youtube.com/shorts/EHZFnid4wC4", "https://www.youtube.com/live/EHZFnid4wC4"])
+    assert.equal(parseYouTubeId(u), "EHZFnid4wC4", u);
+  assert.equal(parseYouTubeId("https://evil.test/watch?v=EHZFnid4wC4"), "https://evil.test/watch?v=EHZFnid4wC4");
+  const yt = { ...valid(), videoSrc: "", youtubeId: "EHZFnid4wC4" };
+  assert.deepEqual(validateDraft(yt), {});
+  assert.ok(validateDraft({ ...yt, videoSrc: "https://test-streams.mux.dev/x.m3u8" }).youtubeId); // dos fuentes
+  assert.ok(validateDraft({ ...yt, youtubeId: "corto" }).youtubeId);
+});
+
+test("BD: campaña con YouTube se guarda y se publica con su ID", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const d = { ...valid(), videoSrc: "", youtubeId: "M7lc1UVf-VE" };
+  const id = await s.saveCampaign(d);
+  assert.equal((await s.getCampaignDraft(id))?.youtubeId, "M7lc1UVf-VE");
+  assert.equal((await s.getPublishedCampaign(d.slug))?.video.youtubeId, "M7lc1UVf-VE");
+});
+
 test("limpieza de datos de prueba del editor (A-006 A6-11)", opts, async () => {
   const { execFileSync } = await import("node:child_process");
   execFileSync("docker", ["exec", "-i", "live247-pg", "psql", "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1"], {

@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import MuxVideo from "@mux/mux-video-react";
 import { visibleComments, formatCop, type Campaign } from "@/lib/campaigns";
 import { track } from "@/lib/track";
 import { WatchMeter } from "@/lib/watchMeter";
+import YouTubeVideo, { type PlayerHandle } from "./YouTubeVideo";
 
 // Arranque rápido en móvil: empieza en calidad baja-media y sube sola según la red.
 const HLS_CONFIG = { startLevel: 1, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_000_000, startFragPrefetch: true };
 
 export default function LivePlayer({ campaign }: { campaign: Campaign }) {
-  const video = useRef<HTMLVideoElement | undefined>(undefined);
+  const video = useRef<PlayerHandle | undefined>(undefined);
   const played = useRef(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -23,7 +24,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const shown = visibleComments(campaign.comments, time);
   const storeHref = `/t/${campaign.slug}`;
   const slug = campaign.slug;
-  const { playbackId, src, poster, startTime } = campaign.video;
+  const { playbackId, youtubeId, src, poster, startTime } = campaign.video;
 
   useEffect(() => track(slug, "view"), [slug]);
   // Minutos vistos: bloques de 30 s reproducidos de verdad + el resto al salir de la página.
@@ -75,52 +76,61 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   // Portada inmediata: la de la campaña o, con Mux, un fotograma del inicio (ligero, WebP).
   const cover = poster ?? (playbackId ? `https://image.mux.com/${playbackId}/thumbnail.webp?time=${startTime ?? 0}&width=480` : undefined);
 
+  // Mismos eventos para Mux y YouTube: el reloj de los comentarios es el del reproductor.
+  type Ev = { currentTarget: PlayerHandle };
+  const handlers = {
+    onClick: togglePlay,
+    onTimeUpdate: (e: Ev) => {
+      setTime(e.currentTarget.currentTime);
+      if (!e.currentTarget.paused) meter.current?.tick(e.currentTarget.currentTime);
+    },
+    onSeeking: (e: Ev) => {
+      setTime(e.currentTarget.currentTime);
+      meter.current?.reset();
+    },
+    onLoadedMetadata: (e: Ev) => setDuration(e.currentTarget.duration || 0),
+    onVolumeChange: (e: Ev) => setMuted(e.currentTarget.muted),
+    onPause: () => {
+      setPaused(true);
+      meter.current?.reset();
+    },
+    onPlay: (e: Ev) => {
+      setPaused(false);
+      setEnded(false);
+      if (!played.current) {
+        played.current = true;
+        track(slug, "play", e.currentTarget.currentTime);
+      }
+    },
+    onEnded: (e: Ev) => {
+      setEnded(true);
+      track(slug, "ended", e.currentTarget.currentTime);
+    },
+  };
+
   return (
     <main className="live">
       <div className="stage">
-        <MuxVideo
-          ref={video}
-          {...source}
-          _hlsConfig={HLS_CONFIG}
-          poster={cover}
-          startTime={startTime}
-          streamType="on-demand"
-          autoPlay="muted"
-          muted
-          playsInline
-          preload="auto"
-          disableTracking
-          disableCookies
-          className="player"
-          onClick={togglePlay}
-          // El reloj de los comentarios es el del reproductor: respeta pausa, salto y reinicio.
-          onTimeUpdate={(e) => {
-            setTime(e.currentTarget.currentTime);
-            if (!e.currentTarget.paused) meter.current?.tick(e.currentTarget.currentTime);
-          }}
-          onSeeking={(e) => {
-            setTime(e.currentTarget.currentTime);
-            meter.current?.reset();
-          }}
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-          onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
-          onPause={() => {
-            setPaused(true);
-            meter.current?.reset();
-          }}
-          onPlay={(e) => {
-            setPaused(false);
-            setEnded(false);
-            if (!played.current) {
-              played.current = true;
-              track(slug, "play", e.currentTarget.currentTime);
-            }
-          }}
-          onEnded={(e) => {
-            setEnded(true);
-            track(slug, "ended", e.currentTarget.currentTime);
-          }}
-        />
+        {youtubeId ? (
+          <YouTubeVideo ref={video} youtubeId={youtubeId} startTime={startTime} className="player" {...handlers} />
+        ) : (
+          <MuxVideo
+            ref={video as React.Ref<HTMLVideoElement>}
+            {...source}
+            _hlsConfig={HLS_CONFIG}
+            poster={cover}
+            startTime={startTime}
+            streamType="on-demand"
+            autoPlay="muted"
+            muted
+            playsInline
+            preload="auto"
+            disableTracking
+            disableCookies
+            className="player"
+            {...handlers}
+          />
+        )}
 
         {!ended && muted && (
           <button type="button" className="unmute" onClick={unmute}>

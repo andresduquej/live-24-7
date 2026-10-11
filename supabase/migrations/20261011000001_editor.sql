@@ -43,17 +43,17 @@ begin
 
   -- Campaña
   if v_id is null then
-    insert into campaigns (brand_id, product_id, slug, internal_name, mux_playback_id, video_src, poster_url,
+    insert into campaigns (brand_id, product_id, slug, internal_name, mux_playback_id, video_src, youtube_id, poster_url,
                            start_seconds, show_form, show_whatsapp, status, video_delete_after)
     values (v_brand, v_product, p->>'slug', p->>'internal_name', nullif(p->>'mux_playback_id', ''),
-            nullif(p->>'video_src', ''), nullif(p->>'poster_url', ''), coalesce((p->>'start_seconds')::int, 0),
+            nullif(p->>'video_src', ''), nullif(p->>'youtube_id', ''), nullif(p->>'poster_url', ''), coalesce((p->>'start_seconds')::int, 0),
             coalesce((p->>'show_form')::boolean, true), coalesce((p->>'show_whatsapp')::boolean, true),
             coalesce(p->>'status', 'draft'), (current_date + interval '6 months')::date)  -- D-18
     returning id into v_id;
   else
     update campaigns set brand_id = v_brand, product_id = v_product, slug = p->>'slug',
            internal_name = p->>'internal_name', mux_playback_id = nullif(p->>'mux_playback_id', ''),
-           video_src = nullif(p->>'video_src', ''), poster_url = nullif(p->>'poster_url', ''),
+           video_src = nullif(p->>'video_src', ''), youtube_id = nullif(p->>'youtube_id', ''), poster_url = nullif(p->>'poster_url', ''),
            start_seconds = coalesce((p->>'start_seconds')::int, 0),
            show_form = coalesce((p->>'show_form')::boolean, true),
            show_whatsapp = coalesce((p->>'show_whatsapp')::boolean, true),
