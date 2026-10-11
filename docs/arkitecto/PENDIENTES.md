@@ -36,3 +36,4 @@
 | P-39 | Aviso de privacidad: mencionar que los mensajes del chat se guardan y que los números que se escriben ahí solo se usan con autorización. Definir cuánto tiempo se guarda el chat (propuesta: 180 días) y agregarlo a la purga. | D-52 | Andrés |
 | P-40 | Números escritos en el chat SIN autorización: hoy se ven en el panel (con aviso) y no se automatizan. Si Andrés quiere escribirles a mano, es riesgo Ley 1581 / política de WhatsApp: decisión suya. | D-52 | Andrés |
 | P-41 | Integración tienda: reenvío de supresiones Live → tienda (cuando exista canal de solicitudes en Live); confirmar con la tienda B1 (24 h) y UUID v4 (A10-09/19/22). | A-010 | Arkitecto / Tienda |
+| P-42 | Andrés: ¿verificar el número antes de escribirle (la persona toca un botón que abre WhatsApp con un código, y solo entonces Botcake le escribe)? Elimina el riesgo de que alguien autorice el número de otra persona (A11-01), a costa de menos contactos. | A-011 | Andrés |

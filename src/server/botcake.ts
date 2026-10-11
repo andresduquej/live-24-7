@@ -15,7 +15,8 @@ export function botcakeConfig(key: string | null | undefined, env: Record<string
   return { pageId, token };
 }
 
-export type SendResult = { ok: true } | { ok: false; temporary: boolean; why: string };
+/** uncertain: no se sabe si Botcake lo envió (tiempo agotado) → no se reenvía, se revisa (A11-02). */
+export type SendResult = { ok: true } | { ok: false; temporary: boolean; uncertain?: boolean; why: string };
 
 export async function sendFlow(
   cfg: BotcakeConfig, whatsapp: string, flowId: number, payload: Record<string, string>,
@@ -27,6 +28,7 @@ export async function sendFlow(
       headers: { "access-token": cfg.token, "content-type": "application/json" },
       body: JSON.stringify({ psid: `wa_${whatsapp}`, flow_id: flowId, payload }),
       signal: AbortSignal.timeout(10_000),
+      redirect: "error",
     });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     // Botcake puede responder HTTP 200 con success:false (errores de negocio).
@@ -34,6 +36,7 @@ export async function sendFlow(
     const temporary = res.status === 429 || res.status >= 500;
     return { ok: false, temporary, why: `Botcake HTTP ${res.status}${data.success === false ? " (success:false)" : ""}` };
   } catch (e) {
-    return { ok: false, temporary: true, why: (e as Error).name === "TimeoutError" ? "Botcake: tiempo agotado" : "Botcake: sin conexión" };
+    const timeout = (e as Error).name === "TimeoutError";
+    return { ok: false, temporary: !timeout, uncertain: timeout, why: timeout ? "Botcake: tiempo agotado (puede haberse enviado)" : "Botcake: sin conexión" };
   }
 }

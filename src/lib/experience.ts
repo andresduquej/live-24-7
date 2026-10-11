@@ -178,6 +178,9 @@ export function defaultForm(): FormDesign {
 export const AUDIENCE_DEFAULT = { min: 120, max: 480 };
 export const AUDIENCE_LIMIT = 100_000;
 
+/** La autorización del seguimiento debe nombrar a la marca ({marca}) y a WhatsApp (A11-06). */
+export const followUpConsentOk = (t: string) => Array.from(t).length >= 40 && /\{marca\}/.test(t) && /whats\s?app/i.test(t);
+
 function normalizeFollowUp(raw: unknown, d: Experience["followUp"]): Experience["followUp"] {
   const f = obj(raw), fl = obj(f.flows);
   const id = (v: unknown) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 1e12 ? Number(v) : 0);
@@ -188,7 +191,7 @@ function normalizeFollowUp(raw: unknown, d: Experience["followUp"]): Experience[
   return {
     enabled: bool(f.enabled, d.enabled),
     ask: text(f.ask, d.ask, 120) || d.ask,
-    consent: Array.from(consent).length >= 20 ? consent : d.consent,
+    consent: followUpConsentOk(consent) ? consent : d.consent,
     reply: text(f.reply, d.reply, 120),
     delayMinutes: Number.isInteger(delay) && delay >= 0 && delay <= 1440 ? delay : d.delayMinutes,
     flowId: id(f.flowId),
@@ -227,7 +230,7 @@ export function defaultExperience(): Experience {
     followUp: {
       enabled: true,
       ask: "¿Te enviamos la oferta del live a tu WhatsApp {telefono}?",
-      consent: "Autorizo a {marca} a escribirme por WhatsApp con la oferta de este live y a tratar mis datos según su política. Puedo pedir que me borren cuando quiera.",
+      consent: "Confirmo que este número es mío y autorizo a {marca} a escribirme por WhatsApp con la oferta de este live y a tratar mis datos según su política. Puedo pedir que me borren cuando quiera.",
       reply: "¡Listo {usuario}! Te escribimos al WhatsApp 💕",
       delayMinutes: 20,
       flowId: 0,
@@ -414,6 +417,9 @@ export function contrast(a: string, b: string): number {
 export function validateExperience(raw: unknown): Record<string, string> {
   const e: Record<string, string> = {};
   const r = obj(raw), end = obj(r.end), cta = obj(r.cta), au = obj(r.audience);
+  const fu = obj(r.followUp);
+  if (typeof fu.consent === "string" && fu.consent.trim() && !followUpConsentOk(fu.consent.trim()))
+    e.followUp = "Autorización del seguimiento: debe nombrar a {marca} y a WhatsApp (mínimo 40 caracteres)";
   const wb = obj(r.waButton);
   if (typeof wb.phone === "string" && wb.phone.trim() && !waPhone(wb.phone)) e.waButton = "WhatsApp: escribe un celular colombiano (300 123 4567)";
   if (au.min !== undefined || au.max !== undefined) {

@@ -11,6 +11,12 @@ import { buildOrderBody, daneCode, postOrder, tiendaConfig, clearPolicyCache, ge
 import { fechaOk, matchBrand, sign } from "../src/server/tiendaSignature.ts";
 import { startSim } from "../scripts/tienda-sim.ts";
 
+import { execFileSync } from "node:child_process";
+/** SQL directo a la base de pruebas (solo para preparar escenarios). */
+const sql = (q: string) =>
+  execFileSync("docker", ["exec", "-i", process.env.TEST_PG_CONTAINER ?? "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
+/** Que la consulta de estados tome solo este pedido (la base de pruebas acumula pedidos de otras corridas). */
+const onlyPoll = (orderId: string) => sql(`update orders set store_checked_at = now() where store_state = 'enviado' and id <> '${orderId}';`);
 const url = process.env.TEST_REST_URL;
 const opts = { skip: !url && "TEST_REST_URL no definido" };
 const rest = (path: string, init: RequestInit = {}) =>
@@ -168,6 +174,7 @@ test("T-9: cambios en la tienda (Pancake → Dropi) llegan a Live: estado, guía
       method: "POST",
       body: JSON.stringify({ clave: o.requestId, estado: "despachado", guia: "240012345678", transportadora: "Interrapidísimo", rastreo: "https://rastreo.example/240012345678" }),
     });
+    onlyPoll(o.id);
     await pollStatuses(s, { env });
     const r = (await s.getOrder(o.id))!;
     assert.equal(r.status, "despachado");

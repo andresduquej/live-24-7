@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { analyzeChat, maskPhone } from "@/lib/chatIntent";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { chatToken } from "@/server/chatToken";
+import { botcakeConfig } from "@/server/botcake";
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 
@@ -32,12 +33,16 @@ export async function POST(req: Request) {
       atSecond: Number.isInteger(at) && at >= 0 && at <= 86400 ? at : null,
     });
     const fu = c.experience.followUp;
-    if (phone && fu.enabled) {
+    // Solo se ofrece si de verdad se le puede escribir: Botcake conectado y flujo configurado (A11-14).
+    const canSend = fu.enabled && botcakeConfig(c.storeKey) && (fu.flowId || Object.values(fu.flows).some(Boolean));
+    if (phone && canSend) {
+      const consent = fu.consent.replaceAll("{marca}", c.brand);
       return NextResponse.json({
         ask: {
-          token: chatToken(id),
+          token: chatToken(id, consent),
           text: fu.ask.replaceAll("{telefono}", maskPhone(phone)).replaceAll("{marca}", c.brand),
-          consent: fu.consent.replaceAll("{marca}", c.brand),
+          consent,
+          policyUrl: c.experience.form.policyUrl || null,
         },
       });
     }

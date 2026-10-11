@@ -375,7 +375,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         method: "POST",
         body: JSON.stringify({ p_message: messageId, p_consent: consent, p_ref: refCode, p_intent: intent, p_followup_at: followupAt?.toISOString() ?? null }),
       });
-      return String(await json<string>(res, "autorizar"));
+      const v = await json<string | null>(res, "autorizar");
+      return v === null ? null : String(v);
     },
     async listChat(page, pageSize, filter) {
       const from = (page - 1) * pageSize;
@@ -412,23 +413,23 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         }),
       };
     },
-    async claimFollowups(limit, leaseSeconds) {
-      const res = await call("rpc/followup_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds }) });
+    async claimFollowups(limit, leaseSeconds, owner) {
+      const res = await call("rpc/followup_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds, p_owner: owner }) });
       return (await json<Row[]>(res, "seguimiento")).map((r) => ({
         id: String(r.id), brandId: String(r.brand_id), campaignId: (r.campaign_id as string) ?? null, whatsapp: String(r.whatsapp),
-        refCode: String(r.ref_code), intent: (r.intent as ChatIntent) ?? null, createdAt: String(r.created_at),
+        refCode: String(r.ref_code), intent: (r.intent as ChatIntent) ?? null, consentAt: String(r.chat_consent_at ?? r.created_at),
       }));
     },
-    async finishFollowup(leadId, state, error, nextAt) {
-      const res = await call(`leads?id=eq.${leadId}`, {
-        method: "PATCH", prefer: "return=minimal",
-        body: JSON.stringify({
-          followup_state: state, followup_error: error ?? null, followup_locked_until: null,
-          ...(state === "enviado" ? { followup_at: new Date().toISOString() } : {}),
-          ...(nextAt ? { followup_next_at: nextAt.toISOString() } : {}),
-        }),
+    async finishFollowup(leadId, owner, state, error, retrySeconds) {
+      const res = await call("rpc/followup_finish", {
+        method: "POST",
+        body: JSON.stringify({ p_lead: leadId, p_owner: owner, p_state: state, p_error: error ?? null, p_retry_seconds: retrySeconds ?? 900 }),
       });
-      if (!res.ok) throw new StoreError(`seguimiento: HTTP ${res.status}`);
+      return (await json<boolean>(res, "seguimiento")) === true;
+    },
+    async refBelongs(refCode, brandId) {
+      if (!/^[a-z0-9]{10}$/.test(refCode) || !isId(brandId)) return false;
+      return (await json<Row[]>(await call(`leads?select=id&ref_code=eq.${refCode}&brand_id=eq.${brandId}&limit=1`), "enlace")).length > 0;
     },
     async hasOrderSince(brandId, whatsapp, since) {
       const tel = whatsapp.slice(-10);
@@ -440,8 +441,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     },
     async markRefVisit(refCode) {
       if (!/^[a-z0-9]{10}$/.test(refCode)) return false;
-      const res = await call(`leads?ref_code=eq.${refCode}`, { method: "PATCH", prefer: "return=representation", body: JSON.stringify({ last_visit_at: new Date().toISOString() }) });
-      return (await json<Row[]>(res, "visita")).length > 0;
+      const res = await call("rpc/ref_visit", { method: "POST", body: JSON.stringify({ p_ref: refCode }) });
+      return (await json<boolean | null>(res, "visita")) === true;
     },
     async campaignSlugById(id) {
       if (!/^[0-9a-f-]{36}$/i.test(id)) return null;

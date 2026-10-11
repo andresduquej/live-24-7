@@ -62,7 +62,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   type ChatM = import("./types.ts").NewChatMessage & { id: string; createdAt: string; leadId: string | null };
   const chat: ChatM[] = [];
   type Fup = { id: string; brandId: string; campaignId: string | null; whatsapp: string; refCode: string; intent: import("./types.ts").ChatIntent | null; createdAt: string;
-    state: string | null; nextAt: number; lock?: number; at?: string; error?: string | null; visit?: string; consent: string };
+    state: string | null; nextAt: number; lock?: number; at?: string; error?: string | null; visit?: string; consent: string; consentAt?: string; attempts?: number; owner?: string };
   const fups: Fup[] = [];
   return {
     kind: "memory",
@@ -264,12 +264,18 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       const m = chat.find((x) => x.id === messageId);
       if (!m?.phone) throw new Error("mensaje sin teléfono");
       let f = fups.find((x) => x.brandId === m.brandId && x.whatsapp === m.phone);
+      if (f?.consentAt && Date.now() - Date.parse(f.consentAt) < 7 * 86400_000) {
+        m.leadId = f.id;
+        return null; // ya autorizado hace poco (A11-01/02)
+      }
       if (!f) {
         f = { id: randomUUID(), brandId: m.brandId, campaignId: m.campaignId, whatsapp: m.phone, refCode, intent, createdAt: new Date().toISOString(), state: null, nextAt: 0, consent };
         fups.push(f);
         await this.createLead({ requestId: randomUUID(), brandId: m.brandId, campaignId: m.campaignId, email: null, whatsapp: m.phone, consentText: consent });
       }
       f.intent = intent;
+      f.consentAt = new Date().toISOString();
+      f.attempts = 0;
       if (f.state !== "enviado" && f.state !== "compro") {
         f.state = followupAt ? "pendiente" : null;
         f.nextAt = followupAt?.getTime() ?? 0;
@@ -291,16 +297,25 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
         }),
       };
     },
-    async claimFollowups(limit, leaseSeconds) {
+    async claimFollowups(limit, leaseSeconds, owner) {
       const now = Date.now();
       const due = fups.filter((f) => f.state === "pendiente" && f.nextAt <= now && (f.lock ?? 0) < now).slice(0, limit);
-      for (const f of due) f.lock = now + leaseSeconds * 1000;
-      return due.map(({ id, brandId, campaignId, whatsapp, refCode, intent, createdAt }) => ({ id, brandId, campaignId, whatsapp, refCode, intent, createdAt }));
+      for (const f of due) Object.assign(f, { lock: now + leaseSeconds * 1000, owner });
+      return due.map(({ id, brandId, campaignId, whatsapp, refCode, intent, consentAt, createdAt }) => ({ id, brandId, campaignId, whatsapp, refCode, intent, consentAt: consentAt ?? createdAt }));
     },
-    async finishFollowup(leadId, state, error, nextAt) {
+    async finishFollowup(leadId, owner, state, error, retrySeconds) {
       const f = fups.find((x) => x.id === leadId);
-      if (!f) return;
-      Object.assign(f, { state, error: error ?? null, lock: 0, ...(state === "enviado" ? { at: new Date().toISOString() } : {}), ...(nextAt ? { nextAt: nextAt.getTime() } : {}) });
+      if (!f || f.owner !== owner) return false;
+      const attempts = (f.attempts ?? 0) + (["enviado", "pendiente", "fallido", "revisar"].includes(state) ? 1 : 0);
+      Object.assign(f, {
+        attempts, state: state === "pendiente" && attempts >= 3 ? "fallido" : state, error: error ?? null, lock: 0, owner: undefined,
+        ...(state === "enviado" ? { at: new Date().toISOString() } : {}),
+        ...(state === "pendiente" ? { nextAt: Date.now() + Math.max(retrySeconds ?? 900, 60) * 1000 } : {}),
+      });
+      return true;
+    },
+    async refBelongs(refCode, brandId) {
+      return fups.some((f) => f.refCode === refCode && f.brandId === brandId);
     },
     async hasOrderSince(brandId, whatsapp, since) {
       const tel = whatsapp.slice(-10);

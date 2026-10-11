@@ -328,9 +328,10 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           <div className="subbox">
             {txt("Pregunta en el live", "followUp.ask", x.followUp.ask, { hint: "{telefono} = el número que escribió (oculto en parte)" })}
             <label>
-              Autorización (Ley 1581) <small>{"{marca}"} = nombre de la marca. Debe nombrar a la marca y a WhatsApp</small>
+              Autorización (Ley 1581) <small>Debe incluir {"{marca}"} y la palabra WhatsApp, y que la persona confirme que el número es suyo</small>
               <textarea rows={3} value={x.followUp.consent} onChange={(e) => setExp("followUp.consent", e.target.value)} />
             </label>
+            {err("followUp")}
             {txt("Respuesta de la tienda al aceptar", "followUp.reply", x.followUp.reply, { hint: "{usuario} = nombre del visitante" })}
             <label>
               Escribirle a los: {x.followUp.delayMinutes} min

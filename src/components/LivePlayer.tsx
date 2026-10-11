@@ -35,7 +35,33 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
 
   useEffect(() => track(slug, "view"), [slug]);
   // Píxeles de la campaña (solo si tiene IDs). La vista del producto cuenta cuando el video arranca.
-  useEffect(() => initPixels(campaign.experience.pixels), [campaign.experience.pixels]);
+  useEffect(() => {
+    // El enlace personal (?r=) se guarda y se quita de la URL antes de cargar los píxeles (A11-13).
+    const url = new URL(window.location.href);
+    const r = url.searchParams.get("r");
+    if (r) {
+      if (/^[a-z0-9]{10}$/.test(r)) {
+        try {
+          sessionStorage.setItem("lv_ref", r);
+        } catch {}
+        void fetch("/api/seguimiento/visita", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ r }) }).catch(() => {});
+      }
+      url.searchParams.delete("r");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    initPixels(campaign.experience.pixels);
+  }, [campaign.experience.pixels]);
+  // Si el navegador bloquea la reanudación (después del arranque), se muestra ▶ (A11-08).
+  const [stuck, setStuck] = useState(false);
+  const tryPlay = (el: PlayerHandle | undefined) => {
+    if (!el) return;
+    try {
+      const p = el.play() as unknown as Promise<void> | undefined;
+      p?.then?.(() => setStuck(false)).catch?.(() => setStuck(true));
+    } catch {
+      setStuck(true);
+    }
+  };
   // Minutos vistos: bloques de 30 s reproducidos de verdad + el resto al salir de la página.
   const meter = useRef<WatchMeter | null>(null);
   useEffect(() => {
@@ -63,13 +89,13 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     track(slug, "replay");
     setEnded(false);
     el.currentTime = startTime ?? 0;
-    void el.play();
+    tryPlay(el);
   }
 
   // El visitante no puede pausar (D-51): el live sigue siempre. Solo el arranque, si el navegador lo bloquea.
   function start() {
     const el = video.current;
-    if (el && el.paused && !ended) void el.play();
+    if (el && el.paused && !ended) tryPlay(el);
   }
 
   function toggleSound() {
@@ -78,7 +104,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     const next = !el.muted;
     el.muted = next;
     setMuted(next);
-    if (el.paused && !ended) void el.play();
+    if (el.paused && !ended) tryPlay(el);
   }
 
   // Si el sistema pausa el video (otra app, pestaña oculta), se reanuda solo al volver.
@@ -86,7 +112,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   endedRef.current = ended;
   useEffect(() => {
     const onVis = () => {
-      if (document.visibilityState === "visible" && played.current && !endedRef.current) video.current?.paused && void video.current.play();
+      if (document.visibilityState === "visible" && played.current && !endedRef.current) video.current?.paused && tryPlay(video.current);
     };
     document.addEventListener("visibilitychange", onVis);
     // iOS: sin zoom con pellizco en el live.
@@ -137,7 +163,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
       // Nadie pausa el live: si se detuvo con la página visible (y no terminó), sigue.
       if (played.current && !endedRef.current && document.visibilityState === "visible") {
         const el = e.currentTarget;
-        setTimeout(() => !endedRef.current && el.paused && void el.play(), 150);
+        setTimeout(() => !endedRef.current && el.paused && tryPlay(el), 150);
       }
     },
     onPlay: (e: Ev) => {
@@ -240,7 +266,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   }, [au.enabled, au.min, au.max]);
 
   // El mensaje se guarda para el panel (D-52). Si dejó su WhatsApp, se le pide autorización para escribirle.
-  const [ask, setAsk] = useState<null | { token: string; text: string; consent: string; busy?: boolean }>(null);
+  const [ask, setAsk] = useState<null | { token: string; text: string; consent: string; policyUrl?: string | null; busy?: boolean }>(null);
   function sendChat(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     const input = ev.currentTarget.elements.namedItem("msg") as HTMLInputElement;
@@ -262,23 +288,14 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     if (!ask) return;
     if (!yes) return setAsk(null);
     setAsk({ ...ask, busy: true });
-    const ok = await fetch("/api/chat/autorizar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: ask.token }) })
-      .then((r) => r.ok)
-      .catch(() => false);
+    const res = await fetch("/api/chat/autorizar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: ask.token }) })
+      .then(async (r) => (r.ok ? ((await r.json()) as { ya?: boolean }) : null))
+      .catch(() => null);
     setAsk(null);
-    if (ok && exp.followUp.reply && visitor)
+    if (res && !res.ya && exp.followUp.reply && visitor)
       push({ id: uid(), kind: "brand", name: exp.hostName || campaign.brand, text: exp.followUp.reply.replaceAll("{usuario}", visitor.name) });
   }
 
-  // Llegó por el enlace personal del seguimiento (?r=…): se marca la visita y el pedido lo lleva (conversión).
-  useEffect(() => {
-    const r = new URLSearchParams(window.location.search).get("r");
-    if (!r || !/^[a-z0-9]{10}$/.test(r)) return;
-    try {
-      sessionStorage.setItem("lv_ref", r);
-    } catch {}
-    void fetch("/api/seguimiento/visita", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ r }) }).catch(() => {});
-  }, []);
 
   // ── Botón principal y pantalla final (D-34) ────────────────────────────
   const waHref = whatsappLink(campaign.whatsapp, `Hola, vi el live y quiero: ${campaign.product.name}`);
@@ -340,7 +357,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
           </button>
         )}
 
-        {!ended && paused && !played.current && !autoplayGrace && (
+        {!ended && paused && ((!played.current && !autoplayGrace) || stuck) && (
           <button type="button" className="bigplay" onClick={start} aria-label="Reproducir">
             <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z" /></svg>
           </button>
@@ -368,7 +385,10 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
             <span className="hostav" aria-hidden="true">{campaign.brand.slice(0, 1).toUpperCase()}</span>
             <div className="askbody">
               <p className="asktext">{ask.text}</p>
-              <p className="askconsent">{ask.consent}</p>
+              <p className="askconsent">
+                {ask.consent}
+                {ask.policyUrl && <> <a href={ask.policyUrl} target="_blank" rel="noopener noreferrer">Ver política</a></>}
+              </p>
               <div className="askbtns">
                 <button type="button" className="askyes" disabled={ask.busy} onClick={() => answerAsk(true)}>
                   {ask.busy ? "Un momento…" : "Sí, autorizo"}

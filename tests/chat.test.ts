@@ -7,7 +7,7 @@ import { analyzeChat, findPhone, maskPhone } from "../src/lib/chatIntent.ts";
 import { normalizeExperience } from "../src/lib/experience.ts";
 import { createSupabaseStore } from "../src/server/supabaseStore.ts";
 import { processFollowups } from "../src/server/followupSync.ts";
-import { chatToken, newRefCode, verifyChatToken } from "../src/server/chatToken.ts";
+import { chatToken, consentHash, newRefCode, verifyChatToken } from "../src/server/chatToken.ts";
 
 const url = process.env.TEST_REST_URL;
 const opts = { skip: !url && "TEST_REST_URL no definido" };
@@ -35,8 +35,8 @@ test("intención: compra, precio, talla, envío, pago y contacto", () => {
 
 test("permiso de autorización: firmado, por mensaje y con vencimiento", () => {
   const id = randomUUID();
-  const t = chatToken(id, 1_000_000);
-  assert.equal(verifyChatToken(t, 1_000_500), id);
+  const t = chatToken(id, "Texto de autorización mostrado", 1_000_000);
+  assert.deepEqual(verifyChatToken(t, 1_000_500), { id, consent: consentHash("Texto de autorización mostrado") });
   assert.equal(verifyChatToken(t, 1_000_000 + 31 * 60_000), null);
   assert.equal(verifyChatToken(t.slice(0, -1) + (t.endsWith("A") ? "B" : "A"), 1_000_500), null);
   assert.match(newRefCode(), /^[a-z0-9]{10}$/);
@@ -45,6 +45,7 @@ test("permiso de autorización: firmado, por mensaje y con vencimiento", () => {
 test("configuración del seguimiento: valores por defecto y flujos por intención", () => {
   const f = normalizeExperience({ followUp: { delayMinutes: 9999, flowId: "123", flows: { compra: 77, precio: -1, raro: 5 } } }).followUp;
   assert.equal(f.enabled, true);
+  assert.ok(f.consent.includes("es mío"));
   assert.equal(f.delayMinutes, 20);
   assert.equal(f.flowId, 123);
   assert.deepEqual(f.flows, { compra: 77 });
@@ -82,7 +83,11 @@ test("de punta a punta: mensaje con número → autoriza → Botcake recibe el e
     // Sin autorización: queda en el panel, sin seguimiento
     let page = await s.listChat(1, 50, "telefono");
     assert.equal(page.items.find((m) => m.id === id)!.lead, null);
-    const ref = await s.chatLeadUpsert(id, "Autorizo a la marca a escribirme por WhatsApp (prueba)", newRefCode(), a.intent, new Date(Date.now() - 1000));
+    const ref = (await s.chatLeadUpsert(id, "Autorizo a la marca a escribirme por WhatsApp (prueba)", newRefCode(), a.intent, new Date(Date.now() - 1000)))!;
+    assert.ok(ref);
+    // A11-01/02: el mismo número no se vuelve a autorizar (ni a programar) en 7 días
+    const idB = await s.createChatMessage({ campaignId: c.id, brandId: c.brandId, sessionHash: null, viewerName: "Otro", body: tel, ...analyzeChat(tel), atSecond: 3 });
+    assert.equal(await s.chatLeadUpsert(idB, "Autorizo a la marca a escribirme por WhatsApp (prueba)", newRefCode(), "contacto", new Date()), null);
     const env = { [`BOTCAKE_PAGE_${key.toUpperCase()}`]: "waba_123", [`BOTCAKE_TOKEN_${key.toUpperCase()}`]: "tok-bot" };
     await processFollowups(s, { env, origin: "https://live.example", base: bot.base });
     const call = bot.calls.find((x) => (x.body.psid as string) === `wa_57${tel}`)!;
@@ -128,6 +133,67 @@ test("de punta a punta: mensaje con número → autoriza → Botcake recibe el e
     assert.equal((await s.listChat(1, 50, "contacto")).items.find((m) => m.id === id3)!.lead?.followupState, "sin_canal");
   } finally {
     await bot.close();
+    await fetch(`${url}/brands?id=eq.${c.brandId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ store_key: null }) });
+  }
+});
+
+test("A11-06: la autorización del seguimiento debe nombrar a la marca y a WhatsApp", async () => {
+  const { normalizeExperience, validateExperience, defaultExperience } = await import("../src/lib/experience.ts");
+  assert.ok(validateExperience({ followUp: { consent: "Acepto los términos de uso y ya." } }).followUp);
+  assert.equal(normalizeExperience({ followUp: { consent: "Acepto los términos de uso y ya." } }).followUp.consent, defaultExperience().followUp.consent);
+});
+
+test("A11-02/05/04/03: tope de intentos, tiempo agotado sin reenvío, cierre solo del dueño, «Avísame» intacto y supresión del chat", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const key = "d" + randomUUID().replace(/-/g, "").slice(0, 10);
+  await fetch(`${url}/brands?id=eq.${c.brandId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ store_key: key }) });
+  const exp = { ...c.experience, followUp: { ...c.experience.followUp, flowId: 4242 } };
+  await fetch(`${url}/campaigns?id=eq.${c.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ experience: exp }) });
+  const env = { [`BOTCAKE_PAGE_${key.toUpperCase()}`]: "waba_1", [`BOTCAKE_TOKEN_${key.toUpperCase()}`]: "tok" };
+  const telOf = () => "3" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0");
+  const lead = async (tel: string) => {
+    const id = await s.createChatMessage({ campaignId: c.id, brandId: c.brandId, sessionHash: null, viewerName: "U", body: tel, ...analyzeChat(tel), atSecond: 1 });
+    await s.chatLeadUpsert(id, "Autorizo a la marca a escribirme por WhatsApp (prueba)", newRefCode(), "contacto", new Date(Date.now() - 1000));
+    return id;
+  };
+  const { execFileSync } = await import("node:child_process");
+  const sql = (q: string) =>
+    execFileSync("docker", ["exec", "-i", process.env.TEST_PG_CONTAINER ?? "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
+  // Solo este contacto vence (otros de corridas anteriores no compiten por la tanda de 10).
+  sql(`update leads set followup_next_at = now() + interval '1 day' where followup_state = 'pendiente';`);
+  const state = async (id: string) => (await s.listChat(1, 200, "contacto")).items.find((m) => m.id === id)?.lead?.followupState;
+  try {
+    // Botcake caído (503): 3 intentos como máximo, después «fallido»
+    const tel = telOf();
+    const id = await lead(tel);
+    let calls = 0;
+    const down = (async () => { calls++; return new Response("{}", { status: 503 }); }) as typeof fetch;
+    for (let i = 0; i < 5; i++) {
+      await processFollowups(s, { env, fetch: down, origin: "https://x.co" });
+      sql(`update leads set followup_next_at = now() - interval '1 second' where whatsapp = '57${tel}';`); // el servidor ya no puede (A11-04)
+    }
+    assert.equal(await state(id), "fallido");
+    assert.ok(calls <= 3, `llamadas: ${calls}`);
+    // Tiempo agotado: «revisar», sin reenvío
+    const tel2 = telOf();
+    const id2 = await lead(tel2);
+    const slow = (async () => { const e = new Error("t"); e.name = "TimeoutError"; throw e; }) as typeof fetch;
+    await processFollowups(s, { env, fetch: slow, origin: "https://x.co" });
+    assert.equal(await state(id2), "revisar");
+    // Cierre solo del dueño del arriendo
+    assert.equal(await s.finishFollowup(randomUUID(), randomUUID(), "enviado"), false);
+    // «Avísame» intacto: el texto que aceptó ahí no se pisa al autorizar en el chat
+    const tel3 = telOf();
+    await s.createLead({ requestId: randomUUID(), brandId: c.brandId, campaignId: c.id, email: null, whatsapp: `57${tel3}`, consentText: "Texto de Avísame aceptado antes (prueba)" });
+    await lead(tel3);
+    const row = (await fetch(`${url}/leads?whatsapp=eq.57${tel3}&select=consent_text,chat_consent_text`).then((r) => r.json()))[0];
+    assert.equal(row.consent_text, "Texto de Avísame aceptado antes (prueba)");
+    assert.ok(row.chat_consent_text);
+    // Supresión: borra el chat de esa persona
+    await s.suppressSubject(c.brandId, null, tel2);
+    assert.equal((await s.listChat(1, 500, "todos")).items.some((m) => m.id === id2), false);
+  } finally {
     await fetch(`${url}/brands?id=eq.${c.brandId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ store_key: null }) });
   }
 });

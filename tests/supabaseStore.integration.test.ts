@@ -106,7 +106,7 @@ test("purga de datos responde con conteos (H-05)", opts, async () => {
   const r = await rest("rpc/purge_old_data", { method: "POST", body: "{}" });
   assert.equal(r.status, 200);
   const j = (await r.json()) as Record<string, number>;
-  assert.deepEqual(Object.keys(j).sort(), ["eventos", "intentos", "intentos_login", "pedidos_anonimizados", "sesiones_revocadas"]);
+  assert.deepEqual(Object.keys(j).sort(), ["chat", "eventos", "intentos", "intentos_login", "pedidos_anonimizados", "sesiones_revocadas"]);
 });
 
 test("purge_old_data anonimiza también pedidos abiertos viejos (A-003 A3-04) y allow_submit valida parámetros (A3-09)", opts, async () => {

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { isAdmin } from "@/server/adminGuard";
 import { getStore } from "@/server/store";
 import AdminNav from "@/components/AdminNav";
-import { INTENTS, INTENT_LABEL, type Intent } from "@/lib/chatIntent";
+import { INTENTS, INTENT_LABEL, maskPhone, type Intent } from "@/lib/chatIntent";
 import { formatTime } from "@/lib/campaignDraft";
 
 export const dynamic = "force-dynamic";
@@ -15,16 +15,17 @@ const FU: Record<string, [string, string]> = {
   sin_canal: ["⚙️ Sin enviar: falta conectar Botcake", "warn"],
   fallido: ["❌ Botcake no lo envió", "bad"],
   compro: ["🛍 Ya compró: no se le escribió", "ok"],
+  revisar: ["⚠️ Botcake no respondió a tiempo: revisa allá si salió (no se reenvía solo)", "warn"],
 };
 
 /** Resalta el teléfono o correo dentro del mensaje. */
-function Body({ text, phone, email }: { text: string; phone: string | null; email: string | null }) {
+function Body({ text, phone, email, hide }: { text: string; phone: string | null; email: string | null; hide: boolean }) {
   const re = /(\+?\s*57[\s.-]*)?3\d{2}[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}|[^\s@]+@[^\s@]+\.[a-z]{2,}/gi;
   if (!phone && !email) return <>{text}</>;
   const parts: React.ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(re)) {
-    parts.push(text.slice(last, m.index), <mark key={m.index}>{m[0]}</mark>);
+    parts.push(text.slice(last, m.index), <mark key={m.index}>{hide ? "•••" : m[0]}</mark>);
     last = (m.index ?? 0) + m[0].length;
   }
   parts.push(text.slice(last));
@@ -77,7 +78,7 @@ export default async function ChatAdmin({ searchParams }: { searchParams: Promis
                 <span className={`intent i-${m.intent}`}>{INTENT_LABEL[m.intent]}</span>
                 <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleString("es-CO", { timeZone: "America/Bogota" })}</time>
               </div>
-              <p className="msg"><Body text={m.body} phone={m.phone} email={m.email} /></p>
+              <p className="msg"><Body text={m.body} phone={m.phone} email={m.email} hide={!m.lead} /></p>
               <p className="meta">
                 {m.campaign}
                 {m.atSecond !== null && <> · en el minuto {formatTime(m.atSecond)} del video</>}
@@ -85,7 +86,7 @@ export default async function ChatAdmin({ searchParams }: { searchParams: Promis
               {m.phone && (
                 <div className={`storebox ${m.lead ? FU[m.lead.followupState ?? ""]?.[1] ?? "ok" : "warn"}`}>
                   <p>
-                    📱 <a href={`https://wa.me/${m.phone}`} target="_blank" rel="noopener noreferrer">+{m.phone}</a> ·{" "}
+                    📱 {m.lead ? <a href={`https://wa.me/${m.phone}`} target="_blank" rel="noopener noreferrer">+{m.phone}</a> : maskPhone(m.phone)} ·{" "}
                     {m.lead ? <strong>✅ Autorizó que le escriban</strong> : <strong>⚠️ No ha autorizado: no se le escribe automáticamente</strong>}
                   </p>
                   {m.lead && (

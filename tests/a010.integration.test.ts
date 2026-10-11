@@ -9,6 +9,12 @@ const { processOutbox, pollStatuses } = await import(`../src/server/storeSync.ts
 const { tiendaConfig, getPolicy, daneCode } = await import(`../src/server/tienda.ts`);
 const { startSim } = await import(`../scripts/tienda-sim.ts`);
 
+import { execFileSync } from "node:child_process";
+/** SQL directo a la base de pruebas (solo para preparar escenarios). */
+const sql = (q: string) =>
+  execFileSync("docker", ["exec", "-i", process.env.TEST_PG_CONTAINER ?? "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
+/** Que la consulta de estados tome solo este pedido (la base de pruebas acumula pedidos de otras corridas). */
+const onlyPoll = (orderId: string) => sql(`update orders set store_checked_at = now() where store_state = 'enviado' and id <> '${orderId}';`);
 const url = process.env.TEST_REST_URL!;
 const opts = { skip: !url && "TEST_REST_URL no definido" };
 const rest = (path: string, init: RequestInit = {}) =>
@@ -107,6 +113,7 @@ test("A10-06: un dato fuera de rango de la tienda no detiene la consulta de esta
     await rest(`orders?id=eq.${o.id}`, { method: "PATCH", body: JSON.stringify({ store_checked_at: "2000-01-01T00:00:00Z" }) });
     const f = (async () => new Response(JSON.stringify({ codigo: "CC-1", estado: "confirmado", totalCOP: 3000000000 }), { status: 200 })) as typeof fetch;
     // La consulta va de a 20 pedidos (otros de la base van primero): se repite hasta llegar a este. Nunca lanza.
+    onlyPoll(o.id);
     let r = (await s.getOrder(o.id))!;
     for (let i = 0; i < 30 && r.storeCheckedAt?.startsWith("2000"); i++) {
       await pollStatuses(s, { env, fetch: f });

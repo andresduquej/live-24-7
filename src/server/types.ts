@@ -111,7 +111,8 @@ export type ChatRow = NewChatMessage & {
   lead: null | { refCode: string | null; followupState: string | null; followupAt: string | null; followupError: string | null; lastVisitAt: string | null; orders: number };
 };
 export type ChatPage = { items: ChatRow[]; total: number; page: number; pageSize: number };
-export type FollowupLead = { id: string; brandId: string; campaignId: string | null; whatsapp: string; refCode: string; intent: ChatIntent | null; createdAt: string };
+/** consentAt: cuándo autorizó (para «ya compró», A11-12). */
+export type FollowupLead = { id: string; brandId: string; campaignId: string | null; whatsapp: string; refCode: string; intent: ChatIntent | null; consentAt: string };
 export type NewLead = { requestId: string; brandId: string; campaignId: string; email: string | null; whatsapp: string | null; consentText: string };
 export type StoredLead = NewLead & { id: string; createdAt: string; brand: string; campaign: string };
 export type LeadPage = { items: StoredLead[]; total: number; page: number; pageSize: number };
@@ -173,11 +174,14 @@ export interface Store {
   // Chat y seguimiento (D-52)
   createChatMessage(m: NewChatMessage): Promise<string>;
   getChatMessage(id: string): Promise<(NewChatMessage & { id: string }) | null>;
-  /** Contacto autorizado desde el chat; devuelve el código de su enlace personal. */
-  chatLeadUpsert(messageId: string, consent: string, refCode: string, intent: ChatIntent, followupAt: Date | null): Promise<string>;
+  /** Contacto autorizado desde el chat; devuelve el código de su enlace, o null si ese número ya autorizó hace < 7 días. */
+  chatLeadUpsert(messageId: string, consent: string, refCode: string, intent: ChatIntent, followupAt: Date | null): Promise<string | null>;
   listChat(page: number, pageSize: number, filter: "todos" | "telefono" | ChatIntent): Promise<ChatPage>;
-  claimFollowups(limit: number, leaseSeconds: number): Promise<FollowupLead[]>;
-  finishFollowup(leadId: string, state: "enviado" | "sin_canal" | "fallido" | "compro" | "pendiente", error?: string | null, nextAt?: Date): Promise<void>;
+  claimFollowups(limit: number, leaseSeconds: number, owner: string): Promise<FollowupLead[]>;
+  /** Solo el dueño del arriendo cierra; «pendiente» reintenta (máx. 3 intentos) tras retrySeconds. */
+  finishFollowup(leadId: string, owner: string, state: "enviado" | "sin_canal" | "fallido" | "compro" | "pendiente" | "revisar", error?: string | null, retrySeconds?: number): Promise<boolean>;
+  /** ¿El enlace personal existe y es de esa marca? (A11-11) */
+  refBelongs(refCode: string, brandId: string): Promise<boolean>;
   /** ¿Esa persona ya compró en la marca desde una fecha? (no se le escribe como «carrito abandonado»). */
   hasOrderSince(brandId: string, whatsapp: string, since: string): Promise<boolean>;
   markRefVisit(refCode: string): Promise<boolean>;
