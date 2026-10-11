@@ -1,6 +1,34 @@
 -- Reversión de 20261011000005_packs.sql.
--- ⚠️ Pierde el detalle de paquetes y variantes de los pedidos (quedan unidad, precio y datos de entrega).
--- Antes de revertir con datos reales: exportar el CSV de pedidos.
+-- No pierde datos (A-009 R2-01): el detalle de paquetes de los pedidos y las opciones de los productos
+-- se COPIAN a tablas de respaldo (orders_packs_backup, products_options_backup) y la migración de
+-- subida los restaura. Mientras esté revertida, el código anterior vería esos pedidos como 1 unidad:
+-- por eso, si hay pedidos ABIERTOS de varias unidades, el down se niega salvo confirmación explícita:
+--   set live247.allow_pack_down = 'on';
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_name = 'orders' and column_name = 'quantity')
+     and exists (select 1 from orders where quantity > 1 and status not in ('entregado','rechazado','cancelado'))
+     and coalesce(current_setting('live247.allow_pack_down', true), '') <> 'on' then
+    raise exception 'Hay pedidos abiertos de varias unidades: revertir los mostraria como 1 unidad. Confirma con set live247.allow_pack_down = on'
+      using errcode = 'P0001';
+  end if;
+end $$;
+create table if not exists orders_packs_backup (id uuid primary key, quantity integer, items jsonb, discount_cop integer, total_cop integer);
+create table if not exists products_options_backup (id uuid primary key, options jsonb);
+revoke all on orders_packs_backup, products_options_backup from public;
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_name = 'orders' and column_name = 'quantity') then
+    insert into orders_packs_backup select id, quantity, items, discount_cop, total_cop from orders
+     where quantity > 1 or items <> '[]'::jsonb or discount_cop <> 0
+    on conflict (id) do update set quantity = excluded.quantity, items = excluded.items,
+      discount_cop = excluded.discount_cop, total_cop = excluded.total_cop;
+  end if;
+  if exists (select 1 from information_schema.columns where table_name = 'products' and column_name = 'options') then
+    insert into products_options_backup select id, options from products where options <> '{}'::jsonb
+    on conflict (id) do update set options = excluded.options;
+  end if;
+end $$;
 create or replace function save_campaign(p jsonb) returns uuid
 language plpgsql set search_path = public as $$
 declare

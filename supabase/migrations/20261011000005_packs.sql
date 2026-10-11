@@ -34,6 +34,20 @@ create or replace function order_items_ok(p jsonb) returns boolean language sql 
 $$;
 revoke execute on function order_items_ok(jsonb) from public;
 alter table orders drop constraint if exists orders_pack_check;
+-- Restaurar lo que guardó un down anterior (A-009 R2-01).
+do $$
+begin
+  if to_regclass('public.orders_packs_backup') is not null then
+    alter table orders drop constraint if exists orders_pack_check;
+    update orders o set quantity = b.quantity, items = b.items, discount_cop = b.discount_cop, total_cop = b.total_cop
+      from orders_packs_backup b where b.id = o.id;
+    drop table orders_packs_backup;
+  end if;
+  if to_regclass('public.products_options_backup') is not null then
+    update products p set options = b.options from products_options_backup b where b.id = p.id;
+    drop table products_options_backup;
+  end if;
+end $$;
 -- price_cop = precio unitario; total = unidades × precio − descuento.
 alter table orders add constraint orders_pack_check check (
   quantity between 1 and 20
