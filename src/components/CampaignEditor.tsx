@@ -157,7 +157,7 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
         <label>
           o video de YouTube (enlace o ID)
           <input value={d.youtubeId} onChange={(e) => set("youtubeId", parseYouTubeId(e.target.value))} placeholder="https://youtu.be/…" />
-          <small className="hint">Público o No listado, con «Permitir inserción» activado.</small>
+          <small className="hint">Público o No listado, con «Permitir incorporación» activado (Studio → Detalles → Licencia).</small>
           {err("youtubeId")}
         </label>
         <label>

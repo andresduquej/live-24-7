@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     if (yt !== "ok" && yt !== "unknown") {
       const msg =
         yt === "embed_disabled"
-          ? "En YouTube Studio → Detalles → Mostrar más, activa «Permitir inserción»"
+          ? "En YouTube Studio → Detalles → Mostrar más, activa «Permitir incorporación» (sección Licencia)"
           : "El video no existe o es privado (usa Público o No listado)";
       return NextResponse.json({ message: msg, errors: { youtubeId: msg } }, { status: 422 });
     }
