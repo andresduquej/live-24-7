@@ -1,6 +1,7 @@
 // Configuración de la experiencia tipo live por campaña (D-33, D-34, D-35). Compartido cliente/servidor.
 // Lo que llega de la base o del editor se NORMALIZA siempre: valores por defecto, límites de longitud,
 // sin caracteres de control y URLs solo https.
+import { departamentosFor, normalizeCoverage, type Coverage } from "./order.ts";
 
 export const CTA_ACTIONS = ["form", "url", "whatsapp"] as const;
 export type CtaAction = (typeof CTA_ACTIONS)[number];
@@ -65,6 +66,8 @@ export type FormDesign = {
   /** Autorización de datos del pedido (Ley 1581). {marca} = nombre de la marca. */
   consent: string;
   policyUrl: string;
+  /** Zonas de envío: departamentos/municipios que NO aparecen en el formulario (D-55). */
+  coverage: Coverage;
   thanks: { title: string; message: string; whatsappLabel: string; showWhatsapp: boolean };
   upsell: Upsell;
   /** Solo en memoria: versión de la política de la tienda que se muestra (marcas integradas, A10-08). */
@@ -136,7 +139,7 @@ export function defaultForm(): FormDesign {
     font: t.font,
     colors: { ...t.colors },
     productImage: "",
-    trust: "🚚 Pagas al recibir · 🔒 Datos protegidos · ✅ Envío a toda Colombia",
+    trust: "🚚 Envío gratis · 💵 Pagas al recibir · 🔒 Datos protegidos",
     radius: t.radius,
     title: "Completa tu pedido",
     offerTitle: "Elige tu oferta",
@@ -153,6 +156,7 @@ export function defaultForm(): FormDesign {
     },
     consent: DEFAULT_ORDER_CONSENT,
     policyUrl: "",
+    coverage: { excluded: [] },
     thanks: {
       title: "¡Gracias por tu pedido! 🎉",
       message: "Tu código es {codigo}. Pagas {total} al recibir. Te contactaremos por WhatsApp para confirmar el envío.",
@@ -380,6 +384,7 @@ export function normalizeForm(raw: unknown): FormDesign {
     fields,
     consent: Array.from(consent).length >= 10 ? consent : d.consent,
     policyUrl: safeUrl(r.policyUrl),
+    coverage: normalizeCoverage(r.coverage),
     thanks: {
       title: text(t.title, d.thanks.title, 80) || d.thanks.title,
       message: text(t.message, d.thanks.message, 300) || d.thanks.message,
@@ -442,6 +447,7 @@ export function validateExperience(raw: unknown): Record<string, string> {
   }
   const fm = obj(r.form), fc = obj(fm.colors), up = obj(fm.upsell);
   check("policyUrl", fm.policyUrl);
+  if (fm.coverage !== undefined && departamentosFor(normalizeCoverage(fm.coverage)).length === 0) e.coverage = "Zonas de envío: deja al menos un municipio habilitado";
   check("productImage", fm.productImage);
   check("upsellImage", up.imageUrl);
   if (up.enabled === true) {

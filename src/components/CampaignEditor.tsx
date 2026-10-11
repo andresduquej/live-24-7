@@ -12,6 +12,7 @@ import {
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
 import { INTENT_LABEL } from "@/lib/chatIntent";
+import { DIVIPOLA, normalizeCoverage } from "@/lib/order";
 import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, TEMPLATES, TEMPLATE_KEYS, type Experience, type TemplateKey } from "@/lib/experience";
 import { formatSizes, formatSkus, formatTiers, parseSizes, parseSkus, parseTiers, splitList, validateOptions } from "@/lib/pricing";
 
@@ -517,6 +518,16 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
       </fieldset>
 
       <fieldset>
+        <legend>Zonas de envío</legend>
+        <p className="hint">
+          Lo que apagues <strong>no aparece en el formulario</strong>. Ej.: si no envías a San Andrés, apágalo y nadie podrá elegirlo.
+          {x.form.coverage.excluded.length > 0 && <> · <button type="button" className="linkbtn" onClick={() => setExp("form.coverage", { excluded: [] })}>Habilitar todo</button></>}
+        </p>
+        {err("coverage")}
+        <CoverageEditor value={x.form.coverage.excluded} onChange={(ex) => setExp("form.coverage", normalizeCoverage({ excluded: ex }))} />
+      </fieldset>
+
+      <fieldset>
         <legend>Píxeles y conversiones</legend>
         <p className="hint">Se registran: vista del producto, inicio del pedido, contacto, «Avísame» y compra con su valor. Los usuarios simulados nunca cuentan.</p>
         {txt("Meta (Facebook / Instagram): ID del píxel", "pixels.meta", x.pixels.meta, { placeholder: "123456789012345" })}
@@ -535,6 +546,64 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
         {!isNew && d.status === "published" && (
           <a className="link" href={`/v/${d.slug}`} target="_blank" rel="noopener">Ver en vivo ↗</a>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Zonas de envío (D-55): interruptor por departamento y, al desplegarlo, por municipio. */
+function CoverageEditor({ value, onChange }: { value: string[]; onChange: (excluded: string[]) => void }) {
+  const [q, setQ] = useState("");
+  const ex = new Set(value);
+  const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const hit = (t: string) => norm(t).includes(norm(q));
+  const deps = Object.keys(DIVIPOLA).filter((d) => !q || hit(d) || DIVIPOLA[d].some(hit));
+  const toggleDep = (d: string) => {
+    const rest = value.filter((k) => k !== d && !k.startsWith(d + "|"));
+    const anyOn = !ex.has(d) && DIVIPOLA[d].some((m) => !ex.has(`${d}|${m}`));
+    onChange(anyOn ? [...rest, d] : rest);
+  };
+  const toggleMun = (d: string, m: string) => {
+    const k = `${d}|${m}`;
+    if (ex.has(d)) return onChange([...value.filter((v) => v !== d), ...DIVIPOLA[d].filter((x) => x !== m).map((x) => `${d}|${x}`)]);
+    onChange(ex.has(k) ? value.filter((v) => v !== k) : [...value, k]);
+  };
+  const offDeps = Object.keys(DIVIPOLA).filter((d) => ex.has(d)).length;
+  const offMuns = value.filter((k) => k.includes("|")).length;
+  return (
+    <div className="cov">
+      <div className="covbar">
+        <input type="search" placeholder="Buscar departamento o municipio…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <span className={`covsum${offDeps || offMuns ? " some" : ""}`}>
+          {offDeps || offMuns ? `Sin envío: ${offDeps} departamentos · ${offMuns} municipios` : "✓ Envías a todo el país"}
+        </span>
+      </div>
+      <div className="covlist">
+        {deps.map((d) => {
+          const muns = DIVIPOLA[d];
+          const off = ex.has(d) ? muns.length : muns.filter((m) => ex.has(`${d}|${m}`)).length;
+          const on = off < muns.length;
+          return (
+            <details key={d + (q ? "?" : "")} className={`covdep${on ? "" : " off"}`} open={Boolean(q) && !hit(d)}>
+              <summary>
+                <button type="button" role="switch" aria-checked={on} aria-label={`Envíos a ${d}`} className={`sw${on ? " on" : ""}`}
+                  onClick={(e) => { e.preventDefault(); toggleDep(d); }}><i /></button>
+                <span className="covname">{d}</span>
+                <span className="covcount">{off === 0 ? `${muns.length} municipios` : on ? `${muns.length - off} de ${muns.length}` : "Sin envíos"}</span>
+              </summary>
+              <div className="covmuns">
+                {muns.filter((m) => !q || hit(d) || hit(m)).map((m) => {
+                  const mon = !ex.has(d) && !ex.has(`${d}|${m}`);
+                  return (
+                    <label key={m} className={`covmun${mon ? "" : " off"}`}>
+                      <input type="checkbox" checked={mon} onChange={() => toggleMun(d, m)} /> {m}
+                    </label>
+                  );
+                })}
+              </div>
+            </details>
+          );
+        })}
       </div>
     </div>
   );

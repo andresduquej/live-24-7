@@ -37,7 +37,7 @@ export async function POST(req: Request) {
 
     // El producto y el precio salen de la campaña, nunca del navegador.
     const order = normalizeOrder({ ...body, producto: campaign.product.name });
-    const errors = validateOrder(order);
+    const errors = validateOrder(order, campaign.experience.form.coverage);
     if (Object.keys(errors).length) {
       return NextResponse.json({ message: "Revisa los datos", errors }, { status: 422 });
     }

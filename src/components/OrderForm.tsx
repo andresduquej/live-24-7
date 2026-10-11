@@ -5,7 +5,7 @@
 // Diseño: plantilla + colores/fuente/redondeo editables (variables CSS de designStyle).
 import { newRequestId } from "@/lib/uuid";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { DIVIPOLA, municipioOptions, normalizeOrder, orderWhatsappText, validateOrder, whatsappLink, type OrderErrors, type OrderInput } from "@/lib/order";
+import { departamentosFor, municipioOptions, normalizeOrder, orderWhatsappText, validateOrder, whatsappLink, type OrderErrors, type OrderInput } from "@/lib/order";
 import { emptyOptions, packChoices, quote, sizeExtraOf, validateItems, withExtras, type OrderItem, type ProductOptions, type Quote } from "@/lib/pricing";
 import { defaultForm, type FieldKey, type FormDesign } from "@/lib/experience";
 import { designStyle } from "@/lib/formStyle";
@@ -75,7 +75,7 @@ function Totals({ q }: { q: Quote }) {
       <div><dt>Subtotal · {q.qty} {q.qty === 1 ? "unidad" : "unidades"}</dt><dd>{formatCop(q.subtotalCop)}</dd></div>
       {q.discountCop > 0 && <div className="disc"><dt>Descuento del pack</dt><dd>− {formatCop(q.discountCop)}</dd></div>}
       {(q.extrasCop ?? 0) > 0 && <div><dt>Tallas especiales</dt><dd>+ {formatCop(q.extrasCop!)}</dd></div>}
-      <div className="ship"><dt>Envío</dt><dd>Pagas al recibir</dd></div>
+      <div className="ship"><dt>Envío</dt><dd>Gratis</dd></div>
       <div className="tot"><dt>Total</dt><dd>{formatCop(q.totalCop)}</dd></div>
     </dl>
   );
@@ -138,7 +138,7 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
         )}
         {(data.q.extrasCop ?? 0) > 0 && <div className="r-row"><span>Tallas especiales</span><span>+ {formatCop(data.q.extrasCop!)}</span></div>}
         {data.upsell && <div className="r-row up"><span>+ {data.upsell.name}</span><span>{formatCop(data.upsell.cop)}</span></div>}
-        <div className="r-row"><span><Icon d={I.truck} size={15} /> Entrega en</span><span>{data.order.municipio}</span></div>
+        <div className="r-row"><span><Icon d={I.truck} size={15} /> Entrega en</span><span>{data.order.municipio} · envío gratis</span></div>
         <div className="r-total"><span>Total a pagar al recibir</span><strong>{formatCop(total)}</strong></div>
       </div>
       {showWhatsapp && (
@@ -227,7 +227,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
     if (phase === "offer") return toData(); // Enter en la oferta avanza (A-008 H-05)
     const fd = new FormData(ev.currentTarget);
     const order = normalizeOrder({ ...Object.fromEntries(fd), producto: product });
-    const found: Errors = validateOrder(order);
+    const found: Errors = validateOrder(order, design.coverage);
     const ie = itemsError();
     if (ie) found.items = ie;
     if (fd.get("consent") !== "on") found.consent = "Debes autorizar el tratamiento de tus datos";
@@ -436,7 +436,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
                   <Icon d={I.map} />
                   <select name="departamento" value={dpto} onChange={(e) => setDpto(e.target.value)} aria-invalid={Boolean(errors.departamento)} className={dpto ? "" : "empty"}>
                     <option value="">Elige…</option>
-                    {Object.keys(DIVIPOLA).map((d) => <option key={d}>{d}</option>)}
+                    {departamentosFor(design.coverage).map((d) => <option key={d}>{d}</option>)}
                   </select>
                 </span>
                 {errors.departamento && <span className="co-err">{errors.departamento}</span>}
@@ -447,7 +447,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
                   <Icon d={I.pin} />
                   <select name="municipio" key={dpto} disabled={!dpto} aria-invalid={Boolean(errors.municipio)}>
                     <option value="">{dpto ? "Elige…" : "Primero el depto."}</option>
-                    {municipioOptions(dpto).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    {municipioOptions(dpto, design.coverage).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                 </span>
                 {errors.municipio && <span className="co-err">{errors.municipio}</span>}

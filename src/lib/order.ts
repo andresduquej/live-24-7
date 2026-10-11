@@ -15,9 +15,39 @@ const COMMON_NAMES: Record<string, string> = {
   "Santiago de Tolú": "Tolú",
 };
 
+/** Zonas de envío (D-55): lo excluido no aparece en el formulario. «Dep» = todo el departamento; «Dep|Municipio» = uno. */
+export type Coverage = { excluded: string[] };
+export const COVERAGE_ALL: Coverage = { excluded: [] };
+
+export function normalizeCoverage(raw: unknown): Coverage {
+  const list = Array.isArray((raw as Coverage | null)?.excluded) ? (raw as Coverage).excluded : [];
+  const out = new Set<string>();
+  for (const k of list.slice(0, 1500)) {
+    if (typeof k !== "string") continue;
+    const [d, m, extra] = k.split("|");
+    if (extra !== undefined || !DIVIPOLA[d]) continue;
+    if (m === undefined || DIVIPOLA[d].includes(m)) out.add(k);
+  }
+  // Departamento entero excluido: sobran sus municipios sueltos.
+  return { excluded: [...out].filter((k) => !k.includes("|") || !out.has(k.split("|")[0])).sort() };
+}
+
+export function coverageAllows(c: Coverage | undefined, dep: string, mun?: string): boolean {
+  const x = c?.excluded ?? [];
+  if (x.includes(dep)) return false;
+  if (mun === undefined) return (DIVIPOLA[dep] ?? []).some((m) => !x.includes(`${dep}|${m}`));
+  return !x.includes(`${dep}|${mun}`);
+}
+
+/** Departamentos que aparecen en el formulario (con al menos un municipio habilitado). */
+export function departamentosFor(c?: Coverage): string[] {
+  return Object.keys(DIVIPOLA).filter((d) => coverageAllows(c, d));
+}
+
 /** Municipios de un departamento como {valor oficial, etiqueta común}, ordenados por la etiqueta. */
-export function municipioOptions(departamento: string): { value: string; label: string }[] {
+export function municipioOptions(departamento: string, c?: Coverage): { value: string; label: string }[] {
   return (DIVIPOLA[departamento] ?? [])
+    .filter((m) => coverageAllows(c, departamento, m))
     .map((m) => ({ value: m, label: COMMON_NAMES[m] ? `${COMMON_NAMES[m]} (${m})` : m }))
     .sort((a, b) => a.label.localeCompare(b.label, "es"));
 }
@@ -61,7 +91,7 @@ export function normalizeOrder(raw: Record<string, unknown>): OrderInput {
   };
 }
 
-export function validateOrder(o: OrderInput): OrderErrors {
+export function validateOrder(o: OrderInput, coverage?: Coverage): OrderErrors {
   const e: OrderErrors = {};
   if (o.nombres.length < 5 || !o.nombres.includes(" ")) e.nombres = "Escribe nombre y apellido";
   // Celular colombiano: 10 dígitos que empiezan por 3, con o sin indicativo 57.
@@ -69,6 +99,7 @@ export function validateOrder(o: OrderInput): OrderErrors {
   const municipios = DIVIPOLA[o.departamento];
   if (!municipios) e.departamento = "Elige el departamento";
   else if (!municipios.includes(o.municipio)) e.municipio = "Elige el municipio";
+  else if (!coverageAllows(coverage, o.departamento, o.municipio)) e.municipio = "Por ahora no hacemos envíos a ese municipio";
   if (o.direccion.length < 6) e.direccion = "Indica la dirección";
   if (!o.producto) e.producto = "Falta el producto";
   if (o.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(o.correo)) e.correo = "Correo no válido";
