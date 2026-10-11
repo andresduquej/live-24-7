@@ -25,4 +25,4 @@
 | P-28 | Ideas de las referencias (ILP / HAM LATAM) pendientes: contador de espectadores, ícono WhatsApp y corazones en la barra, tarjeta flotante del producto, ventana de oferta con cuenta regresiva, fotos del producto en la hoja. (Packs con talla/color: hecho, D-37.) | Referencias de Andrés | Andrés prioriza |
 | P-29 | Contactos (leads): plazo de conservación y borrado a petición (Ley 1581); hoy no se purgan. | D-35 | Andrés (con P-21) |
 | P-30 | Contactos: confirmar el número o correo (doble opt-in) antes de usarlo en remarketing; hoy cualquiera puede inscribir el dato de otra persona. | A-008 H-06 | Andrés decide canal (con P-27) |
-| P-31 | Integración con Comercio Colombia (Vendure): contrato integracion-live-v1, SKU por variante, outbox de pedidos, sesión única del panel. Ver RESPUESTA-COMERCIO.md. | Propuesta de Comercio Colombia | Andrés: decisiones A–D |
+| P-31 | Integración con Comercio Colombia (Vendure): contrato docs/integracion/CONTRATO-integracion-live-v1.md (D-38..D-41). Lado Live: consentimiento en pedido, SKU por variante, outbox, estados, imagen de contenedor. | Esperando respuesta de la tienda al contrato | Live + Comercio Colombia |

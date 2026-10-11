@@ -2,7 +2,7 @@
 
 - **Fecha:** 11 oct 2026 · Live 24-7 `main@f86bdd9`.
 - **Responde a:** `comercio-colombia/docs/integracion/union-live-shopping.md` (lo leímos sin modificar su repositorio).
-- **Estado:** respuesta técnica. Los puntos marcados **🔶 Andrés** son decisiones suyas; nada de esto está aprobado ni implementado.
+- **Estado:** respuesta técnica. **Actualización del 11 oct:** Andrés ya decidió A–D (DECISIONES D-38..D-41): A) el total lo define la tienda; B) mismo servidor; C) por ahora una sola marca; D) los usuarios simulados solo existen en el live. El contrato completo está en `docs/integracion/CONTRATO-integracion-live-v1.md`.
 
 ## Respuestas a las 6 preguntas
 | # | Pregunta | Respuesta (verificada en el código) |
