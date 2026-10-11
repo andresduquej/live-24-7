@@ -1,6 +1,6 @@
 # Estado
 
-Actualizado: 2026-10-10
+Actualizado: 2026-10-10 (noche)
 
 | Área | Estado |
 |---|---|
@@ -42,3 +42,19 @@ Actualizado: 2026-10-10
 ## Base de datos
 
 - Esquema propuesto: supabase/migrations/20261010000001_init.sql (6 tablas, RLS sin políticas públicas). **No aplicado**; espera aprobación.
+
+## Noche 2026-10-10 — verificado
+
+| Área | Estado | Evidencia |
+|---|---|---|
+| Base de datos | ✅ Esquema + reversión + semilla probados en Postgres 17; API con PostgREST 14.12 (local, Docker) | `bash scripts/db-local.sh up`; 4/4 pruebas de integración |
+| Pedidos | ✅ Guardados, idempotentes, precio decidido por el servidor | Reintento → mismo código; precio manipulado ignorado |
+| Límite de envíos | ✅ Persistente en BD (hash de IP con sal) | Prueba de integración: 3 sí, 4.º no |
+| Medición | ✅ 7 eventos con sendBeacon; la BD rechaza tipos inválidos | `events` en BD |
+| Panel /admin | ✅ Login, pedidos paginados, cambio de estado, CSV | CSRF 403, sin sesión 401/redirige, CSV sin fórmulas |
+| Seguridad web | ✅ CSP, nosniff, frame DENY, no-store en panel | 0 violaciones CSP en video, tienda y panel |
+| Arranque de video (laboratorio, 390 px, stream de prueba) | 🔄 4G: 5,6 s → 2,4–3,0 s · 3G rápido: 15 s → 5,9–6,2 s · JS 448 → 353 KB | `scripts/medir-arranque.py` |
+| Pruebas | ✅ 13 unitarias + 4 integración · tsc · build | `npm test` |
+| Auditoría A-001 | ⏳ En curso (sesión nueva, mismo modelo: independencia limitada) | docs/arkitecto/auditorias/A-001 |
+
+Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segmentos de 10 s). Falta medir con un live real en Mux.

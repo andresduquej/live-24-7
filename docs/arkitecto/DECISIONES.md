@@ -28,3 +28,7 @@ Solo hechos confirmados por Andrés. Fecha: 2026-10-09 salvo indicación.
 | D-22 | El almacenamiento de video se cobra a la marca con margen (ej.: costo 5 → cobro 20; costo 20 → cobro 60). No limita el diseño. | Chat |
 | D-23 | Prioridad técnica: almacenamiento y reproducción "exageradamente optimizados", más fluidos que YouTube. | Chat |
 | D-24 | Video: Mux como proveedor y Mux Player como reproductor. | Chat |
+| D-25 | (Arkitecto, reversible) Reproductor: `@mux/mux-video-react` + controles propios en lugar de Mux Player: −95 KB de JS. Revisión de seguridad hecha. Sustituye la parte "Mux Player" de D-24. | Medición 2026-10-10 |
+| D-26 | (Arkitecto, reversible) Supabase vía REST desde el servidor, sin SDK; RLS sin políticas públicas. | ARQUITECTURA.md |
+| D-27 | (Arkitecto, reversible) Panel del operador con contraseña única + sesión firmada; Supabase Auth cuando entren las marcas. | ARQUITECTURA.md |
+| D-28 | (Arkitecto, reversible) HLS arranca en calidad baja-media (startLevel 1) y sube según la red. | Medición 2026-10-10 |

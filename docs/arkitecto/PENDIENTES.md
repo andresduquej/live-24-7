@@ -11,6 +11,9 @@
 | P-10 | andresduquelabs.com está en Hostinger (cabecera platform: hostinger). Confirmar plan contratado: si incluye VPS/Node puede reducir costo. | Stack (P-07) | Andrés |
 | P-11 | Prueba comparativa de video (Mux, Bunny, Cloudflare Stream vs YouTube) con cuentas de prueba. Ver VIDEO-OPCIONES.md. | Elección de proveedor de video | Arkitecto (requiere cuentas de Andrés) |
 | P-12 | Claves Mux: guardadas pero Mux responde 401 (parece Signing Key, no Access Token). Falta también un live real vertical. | Medición de fluidez | Andrés |
-| P-13 | Guardar pedidos (Supabase), anti-bots y límite de envíos persistente (hoy en memoria). | Uso con compradores reales | Arkitecto |
-| P-15 | Aprobar y aplicar el esquema inicial en Supabase. | Guardar pedidos | Andrés → Arkitecto |
+| P-13 | Anti-bots (Turnstile u otro) si aparece spam. Pedidos y límite persistente: ✅ hechos. | Uso con compradores reales | Arkitecto |
+| P-15 | Aplicar el esquema en Supabase real: ver GUIA-ACTIVAR-BD.md. | Guardar pedidos | Andrés → Arkitecto |
 | P-16 | Reintentar guardado en Hindsight (retain agota tiempo). Contenido en LECCIONES.md. | Memoria del perfil | Arkitecto |
+| P-17 | Medir arranque con un live real en Mux (meta < 1,5 s en 4G). Si no se cumple: segmentos más cortos / precarga del primer segmento. | D-23 | Arkitecto (requiere Mux + video) |
+| P-18 | El límite usa la primera IP de x-forwarded-for: correcto detrás de Vercel; revisar si se despliega en otro proxy. | Seguridad | Arkitecto |
+| P-19 | Editor de campañas en el panel (hoy por SQL). | Operación | Arkitecto |

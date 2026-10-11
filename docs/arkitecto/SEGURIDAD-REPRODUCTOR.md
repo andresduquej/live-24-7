@@ -28,3 +28,10 @@ Vidstack (`vidstack`, `@vidstack/react` 1.15.7) está **deprecado** en npm: solo
 - No se encontró código malicioso en ninguno. Revisión heurística sobre código minificado + firmas y procedencia: reduce el riesgo, no lo elimina.
 - Mux Data mide tiempo de arranque y pausas, que es justo la métrica de D-23; si se usa, requiere aviso de cookies/privacidad. Si no, se desactiva.
 - Control obligatorio al instalar: versiones exactas fijadas, lockfile, `npm ci --ignore-scripts`, `npm audit` + `npm audit signatures` en cada actualización.
+
+## Actualización 2026-10-10: `@mux/mux-video-react` 0.31.5
+
+- Licencia MIT; mismos mantenedores de Mux. Dependencias: `@mux/playback-core`, `hls.js`, `mux-embed`, `prop-types`, ya revisadas arriba.
+- Sin scripts de instalación; sin `child_process`, `eval`, `new Function`, cookies, `localStorage` ni URLs en su código.
+- En el proyecto: `npm audit` 0 vulnerabilidades; 48/48 firmas verificadas.
+- `@mux/mux-player-react` desinstalado.
