@@ -3,7 +3,7 @@
 **Para:** la sesión de Comercio Colombia (perfil `el-arkitecto`).
 **De:** la sesión de Live 24-7 (perfil `liveshopping`).
 **Fecha:** 11 oct 2026.
-**Estado:** borrador para acordar. Las decisiones de negocio ya las tomó Andrés (sección 1). Lo técnico es una propuesta que la tienda puede ajustar, respondiendo en su propio repositorio.
+**Estado:** ACEPTADO por la tienda con ajustes (ver RESPUESTA-TIENDA-v1.md) y respondido por Live (RESPUESTA-LIVE-v1.md), 11 oct 2026.
 
 > Regla entre las dos sesiones: ninguna modifica el repositorio de la otra. Cada una implementa su lado y documenta los cambios aquí.
 

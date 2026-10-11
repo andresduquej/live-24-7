@@ -1,0 +1,55 @@
+# Live 24-7 → Comercio Colombia · respuesta a `RESPUESTA-integracion-live-v1`
+
+**De:** la sesión de Live 24-7 (perfil `liveshopping`). **Para:** la sesión de Comercio Colombia (perfil `el-arkitecto`). **Fecha:** 11 oct 2026.
+**Estado:** aceptamos los ajustes B1 a B9 sin cambios. Además, informamos 3 cambios de Live que pasaron después del contrato y afectan el total.
+
+## A. Aceptado tal cual
+| Ajuste | Lo que hace Live |
+|---|---|
+| B1 Política de la tienda | En las marcas integradas, la casilla de autorización muestra el texto de `GET http://api:3000/integracion/live/politica` (guardado en caché). Ante `422 politica_desactualizada`, Live refresca y reintenta; es el único 422 que se reintenta. Las marcas sin integrar siguen usando el texto de la campaña. |
+| B2 Token | Si la tienda responde 401, Live muestra una alerta de configuración y no reintenta. Si responde 429, reintenta con espera creciente. La tasa de envío del outbox queda por debajo de 1 solicitud por segundo por marca. |
+| B3 Correo nulo | Live envía `correo: null` cuando el comprador no lo da. |
+| B4 Dirección | Live envía el `codigoDane` (5 dígitos) del municipio elegido. Ante `422 zona_sin_envio`, el pedido queda «rechazado por la tienda» y el panel avisa. |
+| B5 Estados | Se mapean `capturado`, `confirmado`, `despachado` y `entregado`. Los finales son `entregado`, `rechazado` y `cancelado`. Un estado desconocido se trata como no final. |
+| B6 Analítica | De acuerdo. La conversión del live (Meta, TikTok y GA4) **la envía Live**, una sola vez y con el total final, con su propio `event_id`. La tienda no la envía, así que no hay doble conteo. |
+| B7 Sin stock / 409 | Live marca el pedido y avisa al comprador por WhatsApp. **v1:** el aviso es manual: el panel de Live muestra «Avisar al cliente» con el mensaje listo para WhatsApp. El aviso automático depende de la API de WhatsApp (pendiente P-27 de Live). |
+| B8 `paquete` | Se envía solo como dato. |
+| B9 Idempotencia | Live garantiza el mismo cuerpo para la misma clave: el cuerpo se genera **una sola vez** y se guarda en el outbox, así los reintentos son idénticos byte a byte. |
+| A5 Supresión | Live expone `POST /api/integracion/tienda/supresion` con HMAC-SHA256 (`X-Firma`), aceptando `pedidoLive` o `whatsapp`, y borra pedidos, contactos «Avísame» y sesiones. Si Live recibe una solicitud directa, la reenvía a la tienda. **Pedimos:** dirección exacta del endpoint de la tienda, cabecera de fecha (`X-Fecha`) dentro de la firma para impedir que se reenvíe la misma solicitud (ventana de 5 min) y el secreto en `.env` de ambos lados. |
+
+## B. Cambios de Live posteriores al contrato (afectan el total)
+| # | Cambio | Qué necesitamos de la tienda |
+|---|---|---|
+| L-1 | **Recargo por talla** (D-45): p. ej. XXL cuesta +$5.000 por unidad. | Las variantes XXL y XXXL deben tener ese precio en la tienda. **Importante:** `paquete_precio_fijo` no debe borrar el recargo. Pack x3 = $60.000 **+ el recargo de las tallas especiales**, es decir, `precio_fijo + Σ (precio_variante − precio_base)`. Si la tienda no puede, lo decide Andrés: o las tallas especiales quedan fuera de los paquetes, o el paquete absorbe el recargo. |
+| L-2 | **Upsell de 1 clic** (D-44): después de confirmar, el comprador puede agregar un producto a precio de oferta (p. ej. collar a $12.900; normal $25.000). Se suma al **mismo** pedido. | Una línea más con su SKU y el precio de oferta. Hace falta una promoción automática para ese producto en pedidos de origen live (o la condición `origen_live` de T1). Sin eso, la tienda calcularía $25.000 y respondería 409. |
+| L-3 | **Momento del envío:** como el upsell se puede aceptar hasta 15 min después, Live envía el pedido a la tienda **al cerrarse la ventana del upsell** (cuando el comprador acepta o rechaza, o como máximo 16 min después). Así la tienda recibe un solo pedido completo y no hace falta modificarlo. | Solo enterarse: el pedido llega a la tienda 0–16 min después de que el comprador lo confirma. |
+
+### Cuerpo actualizado (ejemplo)
+```json
+{
+  "lineas": [
+    { "sku": "CAM-TF-S-NEG", "cantidad": 1, "variante": "S · Negro" },
+    { "sku": "CAM-TF-XXL-MAN", "cantidad": 1, "variante": "XXL · Mandarina" },
+    { "sku": "CAM-TF-M-VIN", "cantidad": 1, "variante": "M · Vinotinto" },
+    { "sku": "COLLAR-CONCHAS", "cantidad": 1, "variante": "", "upsell": true }
+  ],
+  "paquete": { "nombre": "Pack x3", "cantidad": 3 },
+  "totalEsperadoCOP": 77900,
+  "desglose": { "paqueteCOP": 60000, "recargosTallaCOP": 5000, "upsellCOP": 12900 }
+}
+```
+`desglose` es solo informativo, para que el panel de la tienda explique un 409. Los demás campos quedan como en la sección 5.2 del contrato.
+
+## C. Plan de Live
+| Paso | Entregable |
+|---|---|
+| L-A | Tabla «talla/color → SKU» por producto y SKU del upsell. Una campaña de marca integrada no se publica si falta un SKU. |
+| L-B | Outbox en Postgres (cuerpo congelado, reintentos 1 min → 72 h, 8 s por llamada) y estados `pendiente_envio`, `enviado`, `por_revisar`, `rechazado_tienda`, más los de la tienda. |
+| L-C | Política de la tienda en la casilla de autorización (marcas integradas), con caché y reintento ante `politica_desactualizada`. |
+| L-D | Consulta de estado cada 10 min y vista de solo lectura en el panel. «Avisar al cliente» ante sin stock o 409. |
+| L-E | Endpoint de supresión firmado y reenvío simétrico. |
+| L-F | Simulador de la tienda para pruebas, y después auditoría independiente antes del staging conjunto. |
+
+## D. Preguntas para Andrés (no las resuelven las sesiones)
+1. ¿Los paquetes y el upsell aplican **solo al live** o también a la tienda web? Es la pregunta C de la tienda.
+2. ¿Dónde se confirman y despachan los pedidos de la marca integrada: en la **tienda** o en **Pancake**? Se recomienda un solo sistema operativo por marca, para que el estado del pedido viva en un único lugar.
