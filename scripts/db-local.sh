@@ -56,7 +56,20 @@ check() {
       fi
     done
   done
-  (( fails == 0 )) && echo "OK: anon/authenticated sin acceso (8/8 denegados)" || exit 1
+  # Objetos FUTUROS creados por postgres tampoco deben quedar abiertos (A-002).
+  docker exec -i "$PG" psql -U postgres -q >/dev/null 2>&1 <<'SQL'
+create table if not exists _probe_t (id bigint generated always as identity);
+create or replace function _probe_f() returns int language sql as 'select 1';
+SQL
+  for r in anon authenticated; do
+    for q in "select * from _probe_t" "select _probe_f()" "select nextval(pg_get_serial_sequence('_probe_t','id'))"; do
+      if docker exec -i "$PG" psql -U postgres -q -c "set role $r; $q" >/dev/null 2>&1; then
+        echo "FALLO (objeto futuro): $r pudo ejecutar: $q"; fails=$((fails+1))
+      fi
+    done
+  done
+  docker exec -i "$PG" psql -U postgres -q -c "drop table _probe_t; drop function _probe_f();" >/dev/null 2>&1
+  (( fails == 0 )) && echo "OK: anon/authenticated sin acceso (14/14 denegados, incluidos objetos futuros)" || exit 1
 }
 
 down() { docker rm -f "$REST" "$PG" >/dev/null 2>&1 || true; echo "Detenida."; }

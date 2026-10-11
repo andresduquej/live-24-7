@@ -166,10 +166,13 @@ begin
       execute format('revoke execute on all functions in schema public from %I', r);
       execute format('alter default privileges in schema public revoke all on tables from %I', r);
       execute format('alter default privileges in schema public revoke execute on functions from %I', r);
+      execute format('alter default privileges in schema public revoke all on sequences from %I', r);
     end if;
   end loop;
 end $$;
 revoke execute on all functions in schema public from public;
+-- Funciones futuras: Postgres da EXECUTE a PUBLIC por defecto; se quita (A-002).
+alter default privileges revoke execute on functions from public; -- global: el permiso por defecto de PUBLIC no es por esquema
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function allow_submit(text, int, int), purge_old_data() to service_role;
