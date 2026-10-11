@@ -184,3 +184,12 @@ a{color:inherit}
 .fieldrow{display:flex;gap:10px;align-items:center}
 .fieldrow input:not([type=checkbox]){flex:1}
 .hostav{background:var(--lv-primary,#ff2d55);color:var(--lv-primary-text,#fff)}
+
+/* Contador de espectadores (D-47) */
+.topright{display:flex;align-items:center;gap:6px;margin-left:auto}
+.viewers{display:inline-flex;align-items:center;gap:5px;background:rgba(0,0,0,.42);backdrop-filter:blur(6px);color:#fff;border-radius:999px;padding:5px 10px 5px 8px;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.viewers::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff2d55;box-shadow:0 0 0 0 #ff2d5599;animation:vdot 1.6s infinite}
+.vnum{display:inline-block;animation:vnum .35s ease-out}
+@keyframes vdot{70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes vnum{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.viewers::before,.vnum{animation:none}}

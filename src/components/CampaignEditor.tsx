@@ -276,6 +276,21 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
         {txt("Nombre de quien ve", "viewerName", x.viewerName, { hint: "El # se cambia por un número al azar: «Usuario 347»" })}
         {txt("Quién saluda", "hostName", x.hostName, { placeholder: d.brand.name || "Nombre de la marca", hint: "Vacío = nombre de la marca" })}
         {txt("Saludo automático", "greeting", x.greeting, { hint: "{usuario} = nombre de quien entra. Vacío = sin saludo" })}
+        {chk("Mostrar contador de personas viendo", "audience.enabled", x.audience.enabled)}
+        {x.audience.enabled && (
+          <div className="colors">
+            <label>
+              Mínimo
+              <input type="number" min={1} max={100000} value={x.audience.min} onChange={(e) => setExp("audience.min", Math.round(Number(e.target.value)))} />
+            </label>
+            <label>
+              Máximo
+              <input type="number" min={1} max={100000} value={x.audience.max} onChange={(e) => setExp("audience.max", Math.round(Number(e.target.value)))} />
+            </label>
+          </div>
+        )}
+        {x.audience.enabled && <p className="hint">Cada visitante ve un número al azar dentro del rango, que sube y baja poco a poco.</p>}
+        {err("audience")}
         {chk("Simular personas entrando al live", "joins.enabled", x.joins.enabled)}
         {x.joins.enabled && (
           <>

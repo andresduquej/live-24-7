@@ -45,3 +45,21 @@ export function nextJoinDelay(everySec: number, rnd = Math.random()): number {
 }
 
 export { viewerName };
+
+/** Contador de espectadores (D-47): arranca en un número al azar del rango y se mueve poco a poco,
+ *  como un live real (sube y baja unos pocos por ciento), sin salirse del rango. */
+export function startViewers(min: number, max: number, rnd = Math.random()): number {
+  return Math.round(min + (max - min) * (0.25 + 0.5 * rnd));
+}
+export function nextViewers(cur: number, min: number, max: number, rnd = Math.random()): number {
+  const span = Math.max(1, max - min);
+  const step = Math.max(1, Math.round(span * 0.04));
+  const drift = cur < min + span * 0.2 ? 0.3 : cur > max - span * 0.2 ? -0.3 : 0; // vuelve hacia el centro
+  const next = Math.round(cur + (rnd - 0.5 + drift) * 2 * step);
+  return Math.min(max, Math.max(min, next));
+}
+/** 234 → "234"; 1234 → "1,2 mil"; 12500 → "12,5 mil". */
+export function formatViewers(n: number): string {
+  if (n < 1000) return String(n);
+  return `${(Math.floor(n / 100) / 10).toLocaleString("es-CO", { maximumFractionDigits: 1 })} mil`;
+}

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import MuxVideo from "@mux/mux-video-react";
 import { formatCop, type Campaign } from "@/lib/campaigns";
-import { dueComments, greetingMsg, joinMsg, nextJoinDelay, randomNumber, scheduledMsg, viewerName, type FeedMsg } from "@/lib/liveFeed";
+import { dueComments, formatViewers, greetingMsg, joinMsg, nextJoinDelay, nextViewers, randomNumber, scheduledMsg, startViewers, viewerName, type FeedMsg } from "@/lib/liveFeed";
 import { whatsappLink } from "@/lib/order";
 import Sheet from "./Sheet";
 import OrderForm from "./OrderForm";
@@ -186,6 +186,21 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, ended, visitor, exp]);
 
+  // Contador simulado de espectadores (D-47): se mueve cada 2–5 s dentro del rango configurado.
+  const au = exp.audience;
+  const [viewers, setViewers] = useState<number | null>(null);
+  useEffect(() => {
+    if (!au.enabled) return setViewers(null);
+    setViewers(startViewers(au.min, au.max));
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      setViewers((v) => nextViewers(v ?? startViewers(au.min, au.max), au.min, au.max));
+      t = setTimeout(tick, 2000 + Math.random() * 3000);
+    };
+    t = setTimeout(tick, 2500);
+    return () => clearTimeout(t);
+  }, [au.enabled, au.min, au.max]);
+
   function sendChat(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     const input = ev.currentTarget.elements.namedItem("msg") as HTMLInputElement;
@@ -214,7 +229,15 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
       <div className="stage">
         <header className="livetop">
           <span className="host"><span className="hostav" aria-hidden="true">{campaign.brand.slice(0, 1).toUpperCase()}</span>{campaign.brand}</span>
-          {exp.replayBadge && <span className="rbadge">Repetición</span>}
+          <span className="topright">
+            {exp.replayBadge && <span className="rbadge">Repetición</span>}
+            {viewers !== null && !ended && (
+              <span className="viewers" aria-label={`${viewers} personas viendo`}>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7Zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" /></svg>
+                <span key={viewers} className="vnum">{formatViewers(viewers)}</span>
+              </span>
+            )}
+          </span>
         </header>
         {youtubeId ? (
           <YouTubeVideo ref={video} youtubeId={youtubeId} startTime={startTime} className="player" {...handlers} />

@@ -149,3 +149,22 @@ test("upsell: permiso firmado, de un solo uso por pedido y con vencimiento", asy
   assert.equal(normalizeForm({ upsell: { enabled: true, productName: "Collar", offerCop: 12900, regularCop: 25000 } }).upsell.enabled, true);
   assert.equal(normalizeForm({ layout: "one" }).flow, "compact"); // compatibilidad
 });
+
+test("D-47: contador de espectadores — rango por defecto, normalización y movimiento dentro del rango", async () => {
+  const { normalizeExperience, validateExperience, defaultExperience } = await import("../src/lib/experience.ts");
+  const { startViewers, nextViewers, formatViewers } = await import("../src/lib/liveFeed.ts");
+  const d = defaultExperience().audience;
+  assert.ok(d.enabled && d.min > 100 && d.max > d.min);
+  assert.deepEqual(normalizeExperience({ audience: { enabled: true, min: 500, max: 100 } }).audience, { enabled: true, min: 100, max: 500 });
+  assert.deepEqual(normalizeExperience({ audience: { min: -5, max: "x" } }).audience, d);
+  assert.ok(validateExperience({ audience: { min: 500, max: 100 } }).audience);
+  assert.equal(validateExperience({ audience: { min: 100, max: 500 } }).audience, undefined);
+  let v = startViewers(100, 500, 0.5);
+  assert.ok(v >= 100 && v <= 500);
+  for (let i = 0; i < 2000; i++) {
+    v = nextViewers(v, 100, 500);
+    assert.ok(v >= 100 && v <= 500);
+  }
+  assert.equal(formatViewers(234), "234");
+  assert.equal(formatViewers(1234), "1,2 mil");
+});

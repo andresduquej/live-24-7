@@ -84,6 +84,8 @@ export type Experience = {
   /** Saludo automático al entrar. {usuario} = nombre del visitante. Vacío = sin saludo. */
   greeting: string;
   joins: { enabled: boolean; everySec: number; text: string; greet: boolean };
+  /** Contador simulado de personas viendo (D-47): número aleatorio que se mueve dentro del rango. */
+  audience: { enabled: boolean; min: number; max: number };
   chat: { enabled: boolean; placeholder: string };
   cta: { label: string; action: CtaAction; url: string };
   end: {
@@ -153,12 +155,27 @@ export function defaultForm(): FormDesign {
   };
 }
 
+export const AUDIENCE_DEFAULT = { min: 120, max: 480 };
+export const AUDIENCE_LIMIT = 100_000;
+
+function normalizeAudience(raw: unknown, d: Experience["audience"]): Experience["audience"] {
+  const a = obj(raw);
+  const n = (v: unknown) => {
+    const x = Number(v);
+    return Number.isInteger(x) && x >= 1 && x <= AUDIENCE_LIMIT ? x : null;
+  };
+  let min = n(a.min) ?? d.min, max = n(a.max) ?? d.max;
+  if (min > max) [min, max] = [max, min];
+  return { enabled: bool(a.enabled, d.enabled), min, max };
+}
+
 export function defaultExperience(): Experience {
   return {
     viewerName: "Usuario #",
     hostName: "",
     greeting: "¡Hola {usuario}! Bienvenid@ al live 💕",
     joins: { enabled: true, everySec: 12, text: "{usuario} se unió", greet: true },
+    audience: { enabled: true, min: AUDIENCE_DEFAULT.min, max: AUDIENCE_DEFAULT.max },
     chat: { enabled: true, placeholder: "Escribe algo…" },
     cta: { label: "🛍 Pedir aquí", action: "form", url: "" },
     end: {
@@ -217,6 +234,7 @@ export function normalizeExperience(raw: unknown): Experience {
       text: text(j.text, d.joins.text, 80) || d.joins.text,
       greet: bool(j.greet, d.joins.greet),
     },
+    audience: normalizeAudience(r.audience, d.audience),
     chat: { enabled: bool(ch.enabled, d.chat.enabled), placeholder: text(ch.placeholder, d.chat.placeholder, 40) || d.chat.placeholder },
     cta: { label: text(cta.label, d.cta.label, 30) || d.cta.label, action: pick(cta.action, CTA_ACTIONS, d.cta.action), url: safeUrl(cta.url) },
     end: {
@@ -330,7 +348,12 @@ export function contrast(a: string, b: string): number {
 /** Errores para el editor: URLs escritas que no son https válidas (la normalización las vaciaría). */
 export function validateExperience(raw: unknown): Record<string, string> {
   const e: Record<string, string> = {};
-  const r = obj(raw), end = obj(r.end), cta = obj(r.cta);
+  const r = obj(raw), end = obj(r.end), cta = obj(r.cta), au = obj(r.audience);
+  if (au.min !== undefined || au.max !== undefined) {
+    const mn = Number(au.min), mx = Number(au.max);
+    if (!Number.isInteger(mn) || !Number.isInteger(mx) || mn < 1 || mx > AUDIENCE_LIMIT) e.audience = `Espectadores: números enteros entre 1 y ${AUDIENCE_LIMIT.toLocaleString("es-CO")}`;
+    else if (mn > mx) e.audience = "Espectadores: el mínimo no puede ser mayor que el máximo";
+  }
   const check = (key: string, v: unknown) => {
     if (typeof v === "string" && v.trim() && !safeUrl(v))
       e[key] = v.trim().length > 500 ? "Enlace demasiado largo (máximo 500 caracteres)" : "Debe ser una dirección https:// completa";
