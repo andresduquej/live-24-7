@@ -106,10 +106,15 @@ test("A10-06: un dato fuera de rango de la tienda no detiene la consulta de esta
     await run();
     await rest(`orders?id=eq.${o.id}`, { method: "PATCH", body: JSON.stringify({ store_checked_at: "2000-01-01T00:00:00Z" }) });
     const f = (async () => new Response(JSON.stringify({ codigo: "CC-1", estado: "confirmado", totalCOP: 3000000000 }), { status: 200 })) as typeof fetch;
-    await pollStatuses(s, { env, fetch: f }); // no lanza
-    const r = (await s.getOrder(o.id))!;
+    // La consulta va de a 20 pedidos (otros de la base van primero): se repite hasta llegar a este. Nunca lanza.
+    let r = (await s.getOrder(o.id))!;
+    for (let i = 0; i < 30 && r.storeCheckedAt?.startsWith("2000"); i++) {
+      await pollStatuses(s, { env, fetch: f });
+      r = (await s.getOrder(o.id))!;
+    }
     assert.equal(r.status, "confirmado");
     assert.notEqual(r.storeCheckedAt?.slice(0, 4), "2000");
+    assert.notEqual(r.storeTotalCop, 3000000000); // fuera de rango: no se guarda
   } finally {
     await sim.close();
   }
