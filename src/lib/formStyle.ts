@@ -10,6 +10,7 @@ export function designStyle(d: FormDesign): CSSProperties {
     ["--lv-primary-text" as string]: d.colors.primaryText,
     ["--lv-bg" as string]: d.colors.background,
     ["--lv-text" as string]: d.colors.text,
+    ["--lv-accent" as string]: d.colors.accent,
     ["--lv-radius" as string]: `${d.radius}px`,
     fontFamily: fontFamily(d.font),
   };

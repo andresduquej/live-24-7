@@ -252,3 +252,18 @@ test("C-1: la base exige la autorización de datos en pedidos nuevos", opts, asy
   const { order } = await s.createOrder({ ...base, requestId: randomUUID(), code: "LV-D" + randomUUID().slice(0, 6), consent: CONSENT });
   assert.ok(order.id);
 });
+
+test("U-1: upsell se suma al mismo pedido una sola vez y la conversión se reclama una sola vez", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const { order } = await s.createOrder({
+    campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567",
+    departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", consent: CONSENT,
+    requestId: randomUUID(), code: "LV-U" + randomUUID().slice(0, 6),
+  });
+  assert.equal(await s.addUpsell(order.id, "Collar", 12900, 600), 99900 + 12900);
+  assert.equal(await s.addUpsell(order.id, "Collar", 12900, 600), null);
+  assert.equal(await s.claimConversion(order.id), 112800);
+  assert.equal(await s.claimConversion(order.id), null);
+  assert.equal((await s.getOrder(order.id))!.upsellName, "Collar");
+});

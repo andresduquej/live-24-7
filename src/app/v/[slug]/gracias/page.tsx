@@ -14,13 +14,13 @@ export default async function Gracias({ params }: { params: Promise<{ slug: stri
   if (!c) notFound();
   const f = c.experience.form;
   return (
-    <main className="store lvpage thanks" style={designStyle(f)}>
+    <main className="co-page" style={designStyle(f)}>
       <ThanksView
         slug={c.slug}
         brand={c.brand}
         whatsapp={c.whatsapp}
         showWhatsapp={c.options.whatsapp && f.thanks.showWhatsapp}
-        thanks={f.thanks}
+        design={f}
         pixels={c.experience.pixels}
         storeUrl={c.experience.end.storeUrl}
         storeLabel={c.experience.end.storeLabel}

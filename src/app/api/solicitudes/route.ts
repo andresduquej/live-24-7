@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
-import { pixelCookies, sendPurchase } from "@/server/conversions";
+import { dispatchPurchase, pixelCookies, upsellWindow } from "@/server/conversions";
+import { upsellToken } from "@/server/upsellToken";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
 import { quote, validateItems } from "@/lib/pricing";
@@ -69,20 +70,29 @@ export async function POST(req: Request) {
     for (let attempt = 0; ; attempt++) {
       try {
         const { order: saved, created } = await store.createOrder({ ...base, code: newCode() });
-        // Conversión de compra por servidor, DESPUÉS de responder (no demora al comprador), una sola vez.
+        // Conversión de compra por servidor, DESPUÉS de responder y una sola vez, con el total final:
+        // sin upsell se envía ya; con upsell, al aceptarlo/rechazarlo o al vencer su ventana (D-44).
+        const up = campaign.experience.form.upsell;
+        let upsell: { token: string; seconds: number } | undefined;
         if (created) {
+          const ctx = {
+            url: `${process.env.APP_ORIGIN ?? ""}/v/${campaign.slug}`, ip: clientIp(req),
+            userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300), cookies: pixelCookies(req.headers.get("cookie")),
+          };
           const px = campaign.experience.pixels;
-          const origin = process.env.APP_ORIGIN ?? "";
-          after(() =>
-            sendPurchase(px, {
-              eventId: requestId, orderCode: saved.code, valueCop: saved.totalCop, contentName: p.name, quantity: saved.quantity,
-              phone: order.telefono, email: order.correo, city: order.municipio, url: `${origin}/v/${campaign.slug}`,
-              ip: clientIp(req), userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300), cookies: pixelCookies(req.headers.get("cookie")),
-            }).then(() => undefined),
-          );
+          if (up.enabled) {
+            const seconds = upsellWindow(up.timerMinutes);
+            upsell = { token: upsellToken(saved.id), seconds };
+            after(async () => {
+              await new Promise((r) => setTimeout(r, (seconds + 5) * 1000));
+              await dispatchPurchase(store, saved.id, px, ctx);
+            });
+          } else {
+            after(() => dispatchPurchase(store, saved.id, px, ctx));
+          }
         }
         return NextResponse.json(
-          { code: saved.code, stored: store.kind === "supabase", quote: { ...q, qty: saved.quantity, totalCop: saved.totalCop } },
+          { code: saved.code, stored: store.kind === "supabase", quote: { ...q, qty: saved.quantity, totalCop: saved.totalCop }, upsell },
           { status: created ? 201 : 200 },
         );
       } catch (err) {

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./checkout.css";
 
 export const metadata: Metadata = { title: "Live 24-7" };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#000000" };

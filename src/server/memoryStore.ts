@@ -85,6 +85,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
       if (existing) return { order: existing, created: false };
       const quantity = order.quantity ?? 1, discountCop = order.discountCop ?? 0;
       const stored: StoredOrder = {
+        upsellName: null, upsellCop: 0,
         ...order, quantity, items: order.items ?? [], discountCop,
         totalCop: order.totalCop ?? order.priceCop * quantity - discountCop,
         id: randomUUID(), status: "capturado", createdAt: new Date().toISOString(),
@@ -122,6 +123,23 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
     },
     async isSessionHashRevoked(tokenHash) {
       return (revokedHashes.get(tokenHash) ?? 0) >= Date.now();
+    },
+    async getOrder(id) {
+      return orders.find((o) => o.id === id) ?? null;
+    },
+    async addUpsell(orderId, name, cop, windowSeconds) {
+      const o = orders.find((x) => x.id === orderId);
+      if (!o || (o.upsellCop ?? 0) > 0 || o.status !== "capturado" || Date.now() - Date.parse(o.createdAt) > windowSeconds * 1000) return null;
+      o.upsellName = name;
+      o.upsellCop = cop;
+      o.totalCop += cop;
+      return o.totalCop;
+    },
+    async claimConversion(orderId) {
+      const o = orders.find((x) => x.id === orderId) as (StoredOrder & { _capi?: boolean }) | undefined;
+      if (!o || o._capi) return null;
+      o._capi = true;
+      return o.totalCop;
     },
     async createLead(l) {
       const same = (x: StoredLead) =>

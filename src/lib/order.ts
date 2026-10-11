@@ -76,7 +76,7 @@ export function validateOrder(o: OrderInput): OrderErrors {
 }
 
 /** Mensaje de WhatsApp con TODO el pedido, para la tienda (D-36): paquete, variantes, totales y entrega. */
-export function orderWhatsappText(code: string, o: OrderInput, q: Quote | number, items: OrderItem[] = []): string {
+export function orderWhatsappText(code: string, o: OrderInput, q: Quote | number, items: OrderItem[] = [], extra: { upsell?: { name: string; cop: number } | null; totalCop?: number } = {}): string {
   const quote: Quote = typeof q === "number" ? { qty: 1, unitCop: q, subtotalCop: q, discountCop: 0, totalCop: q, label: "1 unidad" } : q;
   const cop = (n: number) => `$ ${n.toLocaleString("es-CO")}`;
   const lines = [`Hola, acabo de hacer un pedido 🛍`, ``, `*Pedido:* ${code}`, `*Producto:* ${o.producto}`];
@@ -84,7 +84,8 @@ export function orderWhatsappText(code: string, o: OrderInput, q: Quote | number
   if (items.some((it) => it.size || it.color)) lines.push(`*Tallas / colores:*`, itemsText(items));
   lines.push(`*Subtotal:* ${cop(quote.subtotalCop)}`);
   if (quote.discountCop > 0) lines.push(`*Descuento:* − ${cop(quote.discountCop)}`);
-  lines.push(`*Total:* ${cop(quote.totalCop)}`, `*Pago:* contra entrega`, ``);
+  if (extra.upsell) lines.push(`*Adicional:* ${extra.upsell.name} + ${cop(extra.upsell.cop)}`);
+  lines.push(`*Total:* ${cop(extra.totalCop ?? quote.totalCop)}`, `*Pago:* contra entrega`, ``);
   lines.push(
     `*Nombre:* ${o.nombres}`,
     `*Celular:* ${o.telefono}`,

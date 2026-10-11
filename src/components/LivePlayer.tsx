@@ -308,9 +308,8 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
       </div>
 
       {sheet?.kind === "form" && (
-        <Sheet title={campaign.product.name} onClose={() => setSheet(null)} aside={<span className="sheetprice">{formatCop(campaign.product.priceCop)}</span>}>
-          {campaign.product.description && <p className="sheetdesc">{campaign.product.description}</p>}
-          <OrderForm slug={slug} brand={campaign.brand} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} design={exp.form} />
+        <Sheet title={campaign.brand} tall onClose={() => setSheet(null)} aside={<span className="sheetsafe">🔒 Pagas al recibir</span>}>
+          <OrderForm description={campaign.product.description} slug={slug} brand={campaign.brand} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} design={exp.form} storeUrl={exp.end.storeUrl} storeLabel={exp.end.storeLabel} />
         </Sheet>
       )}
       {sheet?.kind === "notify" && (

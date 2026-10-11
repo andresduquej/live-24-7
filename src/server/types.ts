@@ -47,6 +47,8 @@ export type NewOrder = OrderInput & {
   items?: OrderItem[];
   discountCop?: number;
   totalCop?: number;
+  upsellName?: string | null;
+  upsellCop?: number;
   /** Autorización de datos (Ley 1581): texto exacto, versión (hash) y fecha ISO. */
   consent?: { text: string; version: string; at: string };
 };
@@ -94,6 +96,12 @@ export interface Store {
   /** Idempotente por requestId. */
   createLead(lead: NewLead): Promise<{ created: boolean }>;
   listLeads(page: number, pageSize: number): Promise<LeadPage>;
+  // Upsell y conversiones (D-44)
+  getOrder(id: string): Promise<StoredOrder | null>;
+  /** Suma el upsell al pedido una sola vez; devuelve el total nuevo o null si no aplica. */
+  addUpsell(orderId: string, name: string, cop: number, windowSeconds: number): Promise<number | null>;
+  /** Reclama el envío de la conversión: total final la primera vez, null después. */
+  claimConversion(orderId: string): Promise<number | null>;
 }
 
 export class SlugTakenError extends Error {}

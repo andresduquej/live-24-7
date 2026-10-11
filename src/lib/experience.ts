@@ -7,8 +7,35 @@ export type CtaAction = (typeof CTA_ACTIONS)[number];
 export const NOTIFY_ASK = ["email", "whatsapp", "both"] as const;
 export type NotifyAsk = (typeof NOTIFY_ASK)[number];
 
-export const FORM_LAYOUTS = ["two", "one"] as const;
-export type FormLayout = (typeof FORM_LAYOUTS)[number];
+/** A «Por pasos»: oferta → datos → (upsell) → página de gracias.
+ *  B «Compacto»: oferta y datos juntos → (upsell) → gracias en ventana emergente. */
+export const FORM_FLOWS = ["steps", "compact"] as const;
+export type FormFlow = (typeof FORM_FLOWS)[number];
+
+export type FormColors = { primary: string; primaryText: string; background: string; text: string; accent: string };
+export const TEMPLATES = {
+  live: { label: "Live", font: "poppins", radius: 16, colors: { primary: "#ff2d55", primaryText: "#ffffff", background: "#ffffff", text: "#16161d", accent: "#ffb800" } },
+  boutique: { label: "Boutique", font: "playfair", radius: 6, colors: { primary: "#1c1c1c", primaryText: "#ffffff", background: "#fbf7f2", text: "#1c1c1c", accent: "#b08d57" } },
+  fresh: { label: "Fresca", font: "nunito", radius: 22, colors: { primary: "#0a7d4f", primaryText: "#ffffff", background: "#f6fbf8", text: "#13261d", accent: "#ff8a00" } },
+  night: { label: "Noche", font: "montserrat", radius: 14, colors: { primary: "#ffd60a", primaryText: "#141414", background: "#141418", text: "#f4f4f6", accent: "#ff4d6d" } },
+  baby: { label: "Bebés", font: "nunito", radius: 24, colors: { primary: "#5b8def", primaryText: "#ffffff", background: "#f7faff", text: "#24324d", accent: "#ff9ec4" } },
+} as const satisfies Record<string, { label: string; font: string; radius: number; colors: FormColors }>;
+export type TemplateKey = keyof typeof TEMPLATES;
+export const TEMPLATE_KEYS = Object.keys(TEMPLATES) as TemplateKey[];
+
+export type Upsell = {
+  enabled: boolean;
+  title: string;
+  productName: string;
+  description: string;
+  imageUrl: string;
+  regularCop: number;
+  offerCop: number;
+  acceptLabel: string;
+  declineLabel: string;
+  /** Cuenta regresiva en minutos (0 = sin cuenta regresiva). */
+  timerMinutes: number;
+};
 export const FONTS = ["system", "inter", "poppins", "montserrat", "nunito", "playfair"] as const;
 export type FontKey = (typeof FONTS)[number];
 export const FONT_LABEL: Record<FontKey, string> = {
@@ -20,9 +47,13 @@ export type FieldKey = (typeof FIELD_KEYS)[number];
 export const OPTIONAL_FIELDS: FieldKey[] = ["complemento", "correo"];
 
 export type FormDesign = {
-  layout: FormLayout;
+  flow: FormFlow;
+  template: TemplateKey;
   font: FontKey;
-  colors: { primary: string; primaryText: string; background: string; text: string };
+  colors: FormColors;
+  productImage: string;
+  /** Sellos de confianza bajo el botón (vacío = sin sellos). */
+  trust: string;
   radius: number;
   title: string;
   offerTitle: string;
@@ -33,6 +64,7 @@ export type FormDesign = {
   consent: string;
   policyUrl: string;
   thanks: { title: string; message: string; whatsappLabel: string; showWhatsapp: boolean };
+  upsell: Upsell;
 };
 
 /** IDs públicos de píxeles (los tokens de servidor van en ~/.config/live247, nunca aquí). */
@@ -76,11 +108,15 @@ export const DEFAULT_ORDER_CONSENT =
   "Autorizo a {marca} a tratar mis datos para gestionar y entregar mi pedido, según su política de tratamiento de datos (Ley 1581 de 2012).";
 
 export function defaultForm(): FormDesign {
+  const t = TEMPLATES.live;
   return {
-    layout: "two",
-    font: "system",
-    colors: { primary: "#ff2d55", primaryText: "#ffffff", background: "#ffffff", text: "#111111" },
-    radius: 12,
+    flow: "steps",
+    template: "live",
+    font: t.font,
+    colors: { ...t.colors },
+    productImage: "",
+    trust: "🚚 Pagas al recibir · 🔒 Datos protegidos · ✅ Envío a toda Colombia",
+    radius: t.radius,
     title: "Completa tu pedido",
     offerTitle: "Elige tu oferta",
     continueLabel: "Continuar →",
@@ -101,6 +137,18 @@ export function defaultForm(): FormDesign {
       message: "Tu código es {codigo}. Pagas {total} al recibir. Te contactaremos por WhatsApp para confirmar el envío.",
       whatsappLabel: "Enviar mi pedido por WhatsApp",
       showWhatsapp: true,
+    },
+    upsell: {
+      enabled: false,
+      title: "¡Espera! Esta oferta es solo para ti",
+      productName: "",
+      description: "Agrégalo a tu pedido con un clic. Llega en el mismo envío.",
+      imageUrl: "",
+      regularCop: 0,
+      offerCop: 0,
+      acceptLabel: "Sí, agregar a mi pedido",
+      declineLabel: "No, gracias",
+      timerMinutes: 5,
     },
   };
 }
@@ -217,15 +265,28 @@ export function normalizeForm(raw: unknown): FormDesign {
     };
   }
   const consent = text(r.consent, d.consent, 600);
+  const u = obj(r.upsell);
+  const num = (v: unknown, min: number, max: number, fb: number) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= min && n <= max ? n : fb;
+  };
+  const regular = num(u.regularCop, 0, 50_000_000, 0);
+  const offer = num(u.offerCop, 0, 50_000_000, 0);
+  // Compatibilidad: layout two/one de la versión anterior.
+  const legacy = r.layout === "one" ? "compact" : r.layout === "two" ? "steps" : undefined;
   return {
-    layout: pick(r.layout, FORM_LAYOUTS, d.layout),
+    flow: pick(r.flow ?? legacy, FORM_FLOWS, d.flow),
+    template: pick(r.template, TEMPLATE_KEYS, d.template),
     font: pick(r.font, FONTS, d.font),
     colors: {
       primary: color(c.primary, d.colors.primary),
       primaryText: color(c.primaryText, d.colors.primaryText),
       background: color(c.background, d.colors.background),
       text: color(c.text, d.colors.text),
+      accent: color(c.accent, d.colors.accent),
     },
+    productImage: safeUrl(r.productImage),
+    trust: text(r.trust, d.trust, 120),
     radius: Number.isFinite(radius) ? Math.min(28, Math.max(0, Math.round(radius))) : d.radius,
     title: text(r.title, d.title, 60) || d.title,
     offerTitle: text(r.offerTitle, d.offerTitle, 60) || d.offerTitle,
@@ -239,6 +300,19 @@ export function normalizeForm(raw: unknown): FormDesign {
       message: text(t.message, d.thanks.message, 300) || d.thanks.message,
       whatsappLabel: text(t.whatsappLabel, d.thanks.whatsappLabel, 40) || d.thanks.whatsappLabel,
       showWhatsapp: bool(t.showWhatsapp, d.thanks.showWhatsapp),
+    },
+    upsell: {
+      // Solo se activa si está completo y es una oferta real (precio de oferta menor o igual al normal).
+      enabled: bool(u.enabled, false) && Array.from(text(u.productName, "", 120)).length >= 2 && offer > 0 && (regular === 0 || offer <= regular),
+      title: text(u.title, d.upsell.title, 80) || d.upsell.title,
+      productName: text(u.productName, "", 120),
+      description: text(u.description, d.upsell.description, 200),
+      imageUrl: safeUrl(u.imageUrl),
+      regularCop: regular,
+      offerCop: offer,
+      acceptLabel: text(u.acceptLabel, d.upsell.acceptLabel, 40) || d.upsell.acceptLabel,
+      declineLabel: text(u.declineLabel, d.upsell.declineLabel, 40) || d.upsell.declineLabel,
+      timerMinutes: num(u.timerMinutes, 0, 15, d.upsell.timerMinutes),
     },
   };
 }
@@ -270,9 +344,18 @@ export function validateExperience(raw: unknown): Record<string, string> {
     const v = typeof px[k] === "string" ? (px[k] as string).trim() : "";
     if (v && !normalizePixels({ [k]: v })[k]) e.pixels = `ID de ${({ meta: "Meta", tiktok: "TikTok", ga4: "Google Analytics", adsConversion: "Google Ads" } as const)[k]} no válido`;
   }
-  const fm = obj(r.form), fc = obj(fm.colors);
+  const fm = obj(r.form), fc = obj(fm.colors), up = obj(fm.upsell);
   check("policyUrl", fm.policyUrl);
-  for (const k of ["primary", "primaryText", "background", "text"]) {
+  check("productImage", fm.productImage);
+  check("upsellImage", up.imageUrl);
+  if (up.enabled === true) {
+    const name = typeof up.productName === "string" ? up.productName.trim() : "";
+    const offer = Number(up.offerCop), regular = Number(up.regularCop || 0);
+    if (name.length < 2) e.upsell = "Upsell: escribe el nombre del producto";
+    else if (!Number.isInteger(offer) || offer <= 0) e.upsell = "Upsell: precio de oferta no válido";
+    else if (regular && offer > regular) e.upsell = "Upsell: la oferta no puede costar más que el precio normal";
+  }
+  for (const k of ["primary", "primaryText", "background", "text", "accent"]) {
     const v = fc[k];
     if (typeof v === "string" && v.trim() && !HEX.test(v.trim())) e.formColors = "Colores en formato #RRGGBB";
   }

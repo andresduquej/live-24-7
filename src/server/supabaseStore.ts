@@ -68,6 +68,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       items: Array.isArray(r.items) ? (r.items as OrderItem[]) : [],
       discountCop: Number(r.discount_cop ?? 0),
       totalCop: Number(r.total_cop ?? r.price_cop),
+      upsellName: r.upsell_name ? String(r.upsell_name) : null,
+      upsellCop: Number(r.upsell_cop ?? 0),
     };
   }
 
@@ -186,6 +188,24 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       return (await json<boolean>(res, "sesión")) === true;
     },
 
+    async getOrder(id) {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+      const rows = await json<Row[]>(await call(`orders?id=eq.${id}&deleted_at=is.null&select=*&limit=1`), "pedido");
+      return rows[0] ? toOrder(rows[0]) : null;
+    },
+    async addUpsell(orderId, name, cop, windowSeconds) {
+      const res = await call("rpc/order_add_upsell", {
+        method: "POST",
+        body: JSON.stringify({ p_order: orderId, p_name: name, p_cop: cop, p_window_seconds: windowSeconds }),
+      });
+      const v = await json<number | null>(res, "upsell");
+      return v === null ? null : Number(v);
+    },
+    async claimConversion(orderId) {
+      const res = await call("rpc/order_claim_conversion", { method: "POST", body: JSON.stringify({ p_order: orderId }) });
+      const v = await json<number | null>(res, "conversión");
+      return v === null ? null : Number(v);
+    },
     async createLead(l) {
       const res = await call("leads?on_conflict=request_id", {
         method: "POST",

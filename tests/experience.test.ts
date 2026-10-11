@@ -101,9 +101,9 @@ test("A-008: emojis cuentan como en la base, sin marcas de dirección, URLs larg
 
 test("formulario: diseño normalizado (colores, fuente, campos obligatorios, contraste)", async () => {
   const { normalizeForm, contrast, normalizePixels } = await import("../src/lib/experience.ts");
-  const f = normalizeForm({ layout: "tres", font: "comic", colors: { primary: "red", text: "#00FF00" }, radius: 99, fields: { nombres: { show: false, label: "Tu nombre" }, correo: { show: false } } });
-  assert.equal(f.layout, "two");
-  assert.equal(f.font, "system");
+  const f = normalizeForm({ flow: "tres", font: "comic", colors: { primary: "red", text: "#00FF00" }, radius: 99, fields: { nombres: { show: false, label: "Tu nombre" }, correo: { show: false } } });
+  assert.equal(f.flow, "steps");
+  assert.equal(f.font, "poppins"); // fuente inválida → la de la plantilla por defecto
   assert.equal(f.colors.primary, "#ff2d55");
   assert.equal(f.colors.text, "#00ff00");
   assert.equal(f.radius, 28);
@@ -134,4 +134,18 @@ test("conversiones del servidor: datos cifrados, mismo event_id y sin token no s
   assert.deepEqual(r.map((x) => x[0]).sort(), ["ga4", "meta", "tiktok"]);
   assert.ok(calls.some((c) => c.startsWith("https://graph.facebook.com/v21.0/123456789012345/events true")));
   assert.ok(calls.every((c) => !c.split(" ")[0].includes("t1"))); // el token de Meta no va en la URL
+});
+
+test("upsell: permiso firmado, de un solo uso por pedido y con vencimiento", async () => {
+  const { upsellToken, verifyUpsellToken, UPSELL_WINDOW_S } = await import("../src/server/upsellToken.ts");
+  const id = "3e1bf1b0-adc4-4c95-93b1-9f36347d24fb";
+  const t = upsellToken(id, 1_000_000);
+  assert.equal(verifyUpsellToken(t, 1_000_000 + 1000), id);
+  assert.equal(verifyUpsellToken(t, 1_000_000 + UPSELL_WINDOW_S * 1000 + 1), null); // vencido
+  assert.equal(verifyUpsellToken(t.slice(0, -2) + "xx", 1_000_001), null); // alterado
+  assert.equal(verifyUpsellToken(Buffer.from(`${id}.9999999999999`).toString("base64url") + ".abc"), null); // firma falsa
+  const { normalizeForm } = await import("../src/lib/experience.ts");
+  assert.equal(normalizeForm({ upsell: { enabled: true, productName: "Collar", offerCop: 30000, regularCop: 20000 } }).upsell.enabled, false); // oferta más cara que el precio normal
+  assert.equal(normalizeForm({ upsell: { enabled: true, productName: "Collar", offerCop: 12900, regularCop: 25000 } }).upsell.enabled, true);
+  assert.equal(normalizeForm({ layout: "one" }).flow, "compact"); // compatibilidad
 });

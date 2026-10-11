@@ -11,7 +11,7 @@ import {
   type DraftErrors,
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
-import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, type Experience } from "@/lib/experience";
+import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, TEMPLATES, TEMPLATE_KEYS, type Experience, type TemplateKey } from "@/lib/experience";
 import { formatTiers, parseTiers, splitList, validateOptions } from "@/lib/pricing";
 
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
@@ -43,6 +43,20 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
       return { ...x, experience: e as unknown as Experience };
     });
   const x = d.experience;
+  // Plantilla: carga sus colores, fuente y redondeo; después se pueden cambiar uno a uno.
+  const applyTemplate = (k: TemplateKey) =>
+    setD((v) => {
+      const t = TEMPLATES[k];
+      const form = { ...v.experience.form, template: k, font: t.font, radius: t.radius, colors: { ...t.colors } };
+      return { ...v, experience: { ...v.experience, form } };
+    });
+  const pesos = (path: string, label: string, value: number) => (
+    <label>
+      {label}
+      <input inputMode="numeric" value={value ? value.toLocaleString("es-CO") : ""} placeholder="0"
+        onChange={(e) => setExp(path, Number(e.target.value.replace(/\D/g, "").slice(0, 8)) || 0)} />
+    </label>
+  );
   const txt = (label: string, path: string, value: string, opts: { hint?: string; errKey?: string; placeholder?: string } = {}) => (
     <label>
       {label}
@@ -321,13 +335,29 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
 
       <fieldset>
         <legend>Formulario de pedido</legend>
-        <label>
-          Diseño
-          <select value={x.form.layout} onChange={(e) => setExp("form.layout", e.target.value)}>
-            <option value="two">Dos pasos: 1) la oferta 2) los datos</option>
-            <option value="one">Un solo paso: oferta y datos abajo</option>
-          </select>
-        </label>
+        <p className="hint"><strong>Flujo</strong></p>
+        <div className="flowpick">
+          {([["steps", "Por pasos", "Oferta → Datos → Extra → Página de gracias"], ["compact", "Compacto", "Oferta y datos juntos → Extra → Gracias en ventana"]] as const).map(([k, t, sub]) => (
+            <button type="button" key={k} className={`flowopt${x.form.flow === k ? " on" : ""}`} onClick={() => setExp("form.flow", k)}>
+              <strong>{t}</strong>
+              <span>{sub}</span>
+            </button>
+          ))}
+        </div>
+        <p className="hint"><strong>Plantilla</strong> · al elegirla se cargan sus colores; luego puedes cambiarlos</p>
+        <div className="tplpick">
+          {TEMPLATE_KEYS.map((k) => {
+            const t = TEMPLATES[k];
+            return (
+              <button type="button" key={k} className={`tplopt${x.form.template === k ? " on" : ""}`} onClick={() => applyTemplate(k)}
+                style={{ background: t.colors.background, color: t.colors.text, borderRadius: Math.min(t.radius, 16) }}>
+                <span className="tplbtn" style={{ background: t.colors.primary, color: t.colors.primaryText, borderRadius: t.radius / 2 }}>Pedir</span>
+                <span className="tpldot" style={{ background: t.colors.accent }} />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
         <label>
           Fuente
           <select value={x.form.font} onChange={(e) => setExp("form.font", e.target.value)}>
@@ -335,7 +365,7 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           </select>
         </label>
         <div className="colors">
-          {([["primary", "Botones"], ["primaryText", "Texto de botones"], ["background", "Fondo"], ["text", "Texto"]] as const).map(([k, l]) => (
+          {([["primary", "Botones"], ["primaryText", "Texto de botones"], ["background", "Fondo"], ["text", "Texto"], ["accent", "Insignias / ofertas"]] as const).map(([k, l]) => (
             <label key={k} className="color">
               <input type="color" value={x.form.colors[k]} onChange={(e) => setExp(`form.colors.${k}`, e.target.value)} />
               {l}
@@ -368,6 +398,29 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           <textarea rows={3} value={x.form.consent} onChange={(e) => setExp("form.consent", e.target.value)} />
         </label>
         {txt("Enlace a la política de datos", "form.policyUrl", x.form.policyUrl, { placeholder: "https://…", errKey: "policyUrl" })}
+        {txt("Foto del producto (URL https)", "form.productImage", x.form.productImage, { placeholder: "https://…/foto.jpg", errKey: "productImage" })}
+        {txt("Sellos de confianza bajo el botón", "form.trust", x.form.trust, { hint: "Déjalo vacío para no mostrarlos" })}
+        <p className="hint"><strong>Upsell de 1 clic</strong> · aparece después de confirmar; si lo acepta se suma al mismo pedido</p>
+        {chk("Activar upsell", "form.upsell.enabled", x.form.upsell.enabled)}
+        {x.form.upsell.enabled && (
+          <>
+            {txt("Título", "form.upsell.title", x.form.upsell.title)}
+            {txt("Producto", "form.upsell.productName", x.form.upsell.productName, { placeholder: "Collar a juego" })}
+            {txt("Descripción", "form.upsell.description", x.form.upsell.description)}
+            {txt("Foto (URL https)", "form.upsell.imageUrl", x.form.upsell.imageUrl, { placeholder: "https://…", errKey: "upsellImage" })}
+            <div className="colors">
+              {pesos("form.upsell.regularCop", "Precio normal (tachado)", x.form.upsell.regularCop)}
+              {pesos("form.upsell.offerCop", "Precio de oferta", x.form.upsell.offerCop)}
+            </div>
+            {txt("Botón aceptar", "form.upsell.acceptLabel", x.form.upsell.acceptLabel)}
+            {txt("Botón rechazar", "form.upsell.declineLabel", x.form.upsell.declineLabel)}
+            <label>
+              Cuenta regresiva: {x.form.upsell.timerMinutes ? `${x.form.upsell.timerMinutes} min` : "sin cuenta regresiva"}
+              <input type="range" min={0} max={15} value={x.form.upsell.timerMinutes} onChange={(e) => setExp("form.upsell.timerMinutes", Number(e.target.value))} />
+            </label>
+            {err("upsell")}
+          </>
+        )}
         <p className="hint"><strong>Página de gracias</strong> · {"{codigo}"}, {"{total}"} y {"{marca}"} se reemplazan solos</p>
         {txt("Título", "form.thanks.title", x.form.thanks.title)}
         <label>

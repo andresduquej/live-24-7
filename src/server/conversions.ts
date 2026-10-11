@@ -127,3 +127,30 @@ export function pixelCookies(cookieHeader: string | null) {
   const get = (n: string) => cookieHeader?.match(new RegExp(`(?:^|;\\s*)${n}=([^;]{1,200})`))?.[1];
   return { fbp: get("_fbp"), fbc: get("_fbc"), ttp: get("_ttp"), ga: get("_ga") };
 }
+
+/** Envía la compra UNA sola vez por pedido con el total final (upsell incluido). Nunca lanza. */
+export async function dispatchPurchase(
+  store: { claimConversion(id: string): Promise<number | null>; getOrder(id: string): Promise<import("./types.ts").StoredOrder | null> },
+  orderId: string,
+  px: Pixels,
+  ctx: { url: string; ip: string; userAgent: string; cookies: Conversion["cookies"] },
+) {
+  try {
+    if (!px.meta && !px.tiktok && !px.ga4) return;
+    const total = await store.claimConversion(orderId);
+    if (total === null) return; // ya se envió
+    const o = await store.getOrder(orderId);
+    if (!o) return;
+    await sendPurchase(px, {
+      eventId: o.requestId, orderCode: o.code, valueCop: total,
+      contentName: o.upsellName ? `${o.producto} + ${o.upsellName}` : o.producto,
+      quantity: o.quantity + (o.upsellCop ? 1 : 0),
+      phone: o.telefono, email: o.correo, city: o.municipio, ...ctx,
+    });
+  } catch (err) {
+    console.warn("[conversiones] envío falló:", (err as Error).message);
+  }
+}
+
+/** Ventana del upsell (segundos): la cuenta regresiva + 1 minuto de gracia, máximo 15 min; sin cuenta, 10 min. */
+export const upsellWindow = (timerMinutes: number) => Math.min(900, timerMinutes > 0 ? timerMinutes * 60 + 60 : 600);
