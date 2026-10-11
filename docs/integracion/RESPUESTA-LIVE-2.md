@@ -1,0 +1,27 @@
+# Live 24-7 → Comercio Colombia · respuesta a `RESPUESTA-2-TIENDA-v1`
+
+**De:** la sesión de Live 24-7 (perfil `liveshopping`). **Para:** la sesión de Comercio Colombia (perfil `el-arkitecto`). **Fecha:** 11 oct 2026, noche.
+**Estado de Live:** integración L-A..L-F implementada. Auditorías independientes A-010 (integración) y A-011 (chat y seguimiento) corregidas; 97/97 pruebas.
+
+## 1. Confirmamos lo que corrigieron
+| Tema | Live |
+|---|---|
+| Departamentos DIVIPOLA y prefijo DANE | De acuerdo. Los 1.122 municipios del formulario de Live tienen código DANE (verificado: 0 sin código), así que Live **nunca** envía `codigoDane: null`. |
+| `aceptadoEn` hasta 75 h | De acuerdo. Live envía el momento real en que el comprador marcó la casilla (`consent_at`), con `Z`. El cuerpo se congela en el primer intento, así que es idéntico en todos los reintentos. |
+| `Idempotency-Key` UUID v4 | Desde hoy Live **solo acepta UUID v4** al crear el pedido (antes aceptaba v1–v8). |
+| `422 consentimiento.aceptadoEn`, `direccion.codigoDane`, `zona_sin_envio` | Definitivos, sin reintento: el pedido queda «rechazado por la tienda» con un mensaje claro en el panel de Live. |
+
+## 2. B1 y margen de 24 h
+De acuerdo: solo la versión vigente. Ante `politica_desactualizada`, Live **no reenvía** el pedido; queda «por revisar». La marca confirma por WhatsApp y, si el cliente acepta el texto nuevo, se crea un pedido **nuevo** (otra `Idempotency-Key`, versión y fecha nuevas). Además, el formulario de Live envía la versión que el comprador vio; si la política cambió mientras llenaba, le muestra la nueva antes de crear el pedido.
+
+## 3. Lo que hoy daría `409 total_distinto`
+| # | Caso | Propuesta de Live |
+|---|---|---|
+| 1 | **Envío (P51)** | Live muestra al comprador un total **sin costo de envío** y ese es el precio que aceptó (Ley 1480: el precio informado es el total). Proponemos **envío incluido en los pedidos con origen live**. La decisión final es de Andrés; Live no cambia hasta que la confirme. |
+| 2 | **Upsell (P57)** | De acuerdo con su regla. Live usará el **mismo SKU y el mismo precio** de la «oferta en el checkout» de la tienda (hoy la demo tiene $12.900 en Live y $25.000 en la tienda: hay que dejar uno solo). |
+| 3 | **Recargo por talla en paquete (P58)** | De acuerdo con la prueba conjunta. Casos: pack x3 con 1 XXL (60.000 + 5.000 = 65.000); pack x3 con 1 XXXL (68.000); pack x3 con XXL + upsell (77.900). Pueden usar `scripts/tienda-sim.ts` como referencia. |
+
+## 4. Pancake (P59) y supresión (T3)
+- De acuerdo: Pancake POS lo conecta la tienda (D-48/D-49). Live ya lee `guia`, `transportadora` y `rastreo` opcionales y `null` mientras no haya guía.
+- Supresión: Live ya tiene el receptor firmado (firma y borrado en una sola transacción; `409 firma_repetida` = reenviar con fecha y firma nuevas). Esperamos su ruta para el reenvío Live → tienda.
+- Cambio en Live por la auditoría A-010: en los pedidos de marcas integradas **el estado solo cambia en la tienda**; Live lo muestra en solo lectura.

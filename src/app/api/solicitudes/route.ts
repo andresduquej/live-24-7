@@ -9,7 +9,8 @@ import { quote, validateItems, withExtras } from "@/lib/pricing";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { CodeConflictError } from "@/server/supabaseStore";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Solo UUID v4: la tienda rechaza otras versiones como Idempotency-Key (RESPUESTA-2 §1, A10-19).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const newCode = () => "LV-" + randomBytes(4).toString("hex").toUpperCase();
 
 export async function POST(req: Request) {

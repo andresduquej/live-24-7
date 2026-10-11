@@ -86,10 +86,18 @@ export async function processOutbox(store: Store, opts: Opts = {}): Promise<numb
           await store.updateStoreFields(row.orderId, { storeState: "por_revisar", storeError: "La tienda cambió su política de datos después del pedido" });
           await finish({ done: true, attempts, lastError: "422 politica_desactualizada" });
           break;
-        case "rechazado":
-          await store.updateStoreFields(row.orderId, { storeState: "rechazado_tienda", storeError: `${r.error}${r.detalle ? `: ${r.detalle}` : ""}` });
+        case "rechazado": {
+          // Mensajes claros para los 422 definitivos que la tienda anunció (RESPUESTA-2 §5).
+          const known: Record<string, string> = {
+            "consentimiento.aceptadoEn": "La autorización del comprador tiene más de 75 h: confírmalo por WhatsApp y crea un pedido nuevo",
+            "direccion.codigoDane": "La tienda no reconoce el municipio (código DANE)",
+            zona_sin_envio: "La tienda no envía a ese municipio",
+          };
+          const msg = known[r.error] ?? known[r.detalle] ?? `${r.error}${r.detalle ? `: ${r.detalle}` : ""}`;
+          await store.updateStoreFields(row.orderId, { storeState: "rechazado_tienda", storeError: msg });
           await finish({ done: true, attempts, lastError: `422 ${r.error}` });
           break;
+        }
         case "auth":
           await store.updateStoreFields(row.orderId, { storeState: "config", storeError: "La tienda rechazó el token de la marca" });
           await finish({ done: false, nextAt: new Date(now() + 6 * 3_600_000), attempts, lastError: "401" });
