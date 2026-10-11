@@ -3,6 +3,7 @@
 import { InvalidDataError, NotFoundError, SlugTakenError } from "./types.ts";
 import type { CampaignDraft, CampaignStatus, CampaignSummary } from "../lib/campaignDraft.ts";
 import type {
+  CampaignMetrics,
   NewEvent,
   NewOrder,
   OrderPage,
@@ -164,7 +165,29 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       const rows = await json<Row[]>(res, "estado");
       return rows.length === 1;
     },
-      async listCampaigns(): Promise<CampaignSummary[]> {
+      async campaignMetrics(since: Date): Promise<CampaignMetrics[]> {
+      const rows = await json<Row[]>(
+        await call("rpc/campaign_metrics", { method: "POST", body: JSON.stringify({ p_since: since.toISOString() }) }),
+        "métricas",
+      );
+      return rows.map((r) => ({
+        campaignId: String(r.campaign_id),
+        slug: String(r.slug),
+        internalName: String(r.internal_name),
+        brand: String(r.brand),
+        status: String(r.status),
+        visitas: Number(r.visitas),
+        reproducciones: Number(r.reproducciones),
+        minutos: Number(r.minutos),
+        finalizaron: Number(r.finalizaron),
+        clicTienda: Number(r.clic_tienda),
+        formularios: Number(r.formularios),
+        clicWhatsapp: Number(r.clic_whatsapp),
+        pedidos: Number(r.pedidos),
+      }));
+    },
+
+    async listCampaigns(): Promise<CampaignSummary[]> {
       const rows = await json<Row[]>(
         await call("campaigns?select=id,slug,internal_name,status,brands(name),products(name,price_cop)&order=created_at.desc&limit=500"),
         "campañas",

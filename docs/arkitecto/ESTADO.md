@@ -71,3 +71,13 @@ Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segme
 ## Cierre de la noche · main @ bdcfa95
 - A-003 y A-004 corregidas (ver evaluaciones). 36/36 pruebas, build 9/9.
 - Pendientes de Andrés: esquema en Supabase real, Access Token de Mux, Dropi, live real, P-21, D-29.
+
+## Fase: métricas del panel (2026-10-11)
+
+| Pieza | Estado | Evidencia |
+|---|---|---|
+| Minutos vistos reales (`watch`: bloques de 30 s + resto al salir; los saltos no suman) | ✅ | prueba WatchMeter; navegador: 54 s reproducidos → 0,9 min |
+| `campaign_metrics(desde)`: visitas, reprodujeron, final, tienda, formulario, WhatsApp, minutos, pedidos | ✅ | prueba de integración con embudo conocido |
+| Página /admin/metricas (24 h / 7 / 30 / 90 días, total + por campaña) | ✅ | navegador 360 px, sin desborde |
+| Migración 20261011000002 + down | ✅ | down → up probado; anon sin EXECUTE |
+| Pruebas | ✅ 39/39 | `npm test` con integración |

@@ -73,3 +73,15 @@ a{color:inherit}
 .pill{font-size:12px;border-radius:999px;padding:2px 8px;background:#eee}
 .pill.published{background:#d7f5df;color:#0a5c25}
 .pill.paused{background:#fde9c8;color:#7a4b00}
+
+.metric{border:1px solid #e3e3e3;border-radius:12px;padding:12px;margin:12px 0}
+.metric h2{font-size:16px;margin:0 0 8px}
+.metric h2 small{font-weight:400;color:#666}
+.funnel{width:100%;border-collapse:collapse;font-size:14px}
+.funnel th{text-align:left;font-weight:500;padding:4px 0}
+.funnel td{text-align:right;padding:4px 0 4px 8px;white-space:nowrap}
+.funnel .muted{color:#777;font-size:13px}
+.ranges{display:flex;gap:10px;font-size:14px;flex-wrap:wrap}
+.ranges a{color:#555;text-decoration:none}
+.ranges a[aria-current="page"]{color:#111;font-weight:700;border-bottom:2px solid #ff2d55}
+.hint{font-size:13px;color:#666}

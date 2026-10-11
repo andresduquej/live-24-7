@@ -5,6 +5,7 @@ import Link from "next/link";
 import MuxVideo from "@mux/mux-video-react";
 import { visibleComments, formatCop, type Campaign } from "@/lib/campaigns";
 import { track } from "@/lib/track";
+import { WatchMeter } from "@/lib/watchMeter";
 
 // Arranque rápido en móvil: empieza en calidad baja-media y sube sola según la red.
 const HLS_CONFIG = { startLevel: 1, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_000_000, startFragPrefetch: true };
@@ -25,6 +26,22 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const { playbackId, src, poster, startTime } = campaign.video;
 
   useEffect(() => track(slug, "view"), [slug]);
+  // Minutos vistos: bloques de 30 s reproducidos de verdad + el resto al salir de la página.
+  const meter = useRef<WatchMeter | null>(null);
+  useEffect(() => {
+    const m = new WatchMeter((s) => track(slug, "watch", s));
+    meter.current = m;
+    const onHide = () => {
+      if (document.visibilityState === "hidden") m.flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      m.flush();
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [slug]);
   useEffect(() => {
     const t = setTimeout(() => setAutoplayGrace(false), 1500);
     return () => clearTimeout(t);
@@ -77,11 +94,20 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
           className="player"
           onClick={togglePlay}
           // El reloj de los comentarios es el del reproductor: respeta pausa, salto y reinicio.
-          onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-          onSeeking={(e) => setTime(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => {
+            setTime(e.currentTarget.currentTime);
+            if (!e.currentTarget.paused) meter.current?.tick(e.currentTarget.currentTime);
+          }}
+          onSeeking={(e) => {
+            setTime(e.currentTarget.currentTime);
+            meter.current?.reset();
+          }}
           onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
           onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
-          onPause={() => setPaused(true)}
+          onPause={() => {
+            setPaused(true);
+            meter.current?.reset();
+          }}
           onPlay={(e) => {
             setPaused(false);
             setEnded(false);

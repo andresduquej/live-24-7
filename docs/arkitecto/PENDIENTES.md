@@ -13,7 +13,6 @@
 | P-12 | Claves Mux: guardadas pero Mux responde 401 (parece Signing Key, no Access Token). Falta también un live real vertical. | Medición de fluidez | Andrés |
 | P-13 | Anti-bots (Turnstile u otro) si aparece spam. Pedidos y límite persistente: ✅ hechos. | Uso con compradores reales | Arkitecto |
 | P-15 | Aplicar el esquema en Supabase real: ver GUIA-ACTIVAR-BD.md. | Guardar pedidos | Andrés → Arkitecto |
-| P-16 | Reintentar guardado en Hindsight (retain agota tiempo). Contenido en LECCIONES.md. | Memoria del perfil | Arkitecto |
 | P-17 | Medir arranque con un live real en Mux (meta < 1,5 s en 4G). Si no se cumple: segmentos más cortos / precarga del primer segmento. | D-23 | Arkitecto (requiere Mux + video) |
 | P-20 | Revocación de sesión del panel (época en BD) — A-001 H-13. | Seguridad | Arkitecto |
 | P-21 | Confirmar plazos de conservación (intentos 1 d, eventos 180 d, anonimizar pedidos cerrados a 365 d) y programar `purge_old_data()` a diario. | A7 / Ley 1581 | Andrés → Arkitecto |

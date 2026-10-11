@@ -13,7 +13,24 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export const EVENT_TYPES = ["view", "play", "ended", "replay", "store_click", "form_submit", "wa_click"] as const;
+export const EVENT_TYPES = ["view", "play", "ended", "replay", "store_click", "form_submit", "wa_click", "watch"] as const;
+
+/** Embudo por campaña: sesiones únicas por paso; minutos vistos; pedidos según la tabla de pedidos. */
+export type CampaignMetrics = {
+  campaignId: string;
+  slug: string;
+  internalName: string;
+  brand: string;
+  status: string;
+  visitas: number;
+  reproducciones: number;
+  minutos: number;
+  finalizaron: number;
+  clicTienda: number;
+  formularios: number;
+  clicWhatsapp: number;
+  pedidos: number;
+};
 export type EventType = (typeof EVENT_TYPES)[number];
 
 export type StoredCampaign = Campaign & { id: string; brandId: string };
@@ -46,6 +63,7 @@ export interface Store {
   recordEvent(event: NewEvent): Promise<void>;
   listOrders(page: number, pageSize: number): Promise<OrderPage>;
   setOrderStatus(id: string, status: OrderStatus): Promise<boolean>;
+  campaignMetrics(since: Date): Promise<CampaignMetrics[]>;
   // Editor de campañas (solo panel)
   listCampaigns(): Promise<CampaignSummary[]>;
   getCampaignDraft(id: string): Promise<CampaignDraft | null>;

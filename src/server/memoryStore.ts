@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getCampaign } from "../lib/campaigns.ts";
 import type { CampaignDraft, CampaignSummary } from "../lib/campaignDraft.ts";
 import { SlugTakenError } from "./types.ts";
-import type { NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredOrder } from "./types.ts";
+import type { CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredOrder } from "./types.ts";
 
 function seed(): CampaignDraft[] {
   const c = getCampaign("demo-bebes");
@@ -30,7 +30,7 @@ function seed(): CampaignDraft[] {
 export function createMemoryStore(): Store & { events: NewEvent[] } {
   const orders: StoredOrder[] = [];
   const attempts = new Map<string, number[]>();
-  const events: NewEvent[] = [];
+  const events: (NewEvent & { at: number })[] = [];
   const drafts: CampaignDraft[] = seed();
 
   return {
@@ -72,7 +72,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
       return ok;
     },
     async recordEvent(e) {
-      events.push(e);
+      events.push({ ...e, at: Date.now() });
       if (events.length > 50_000) events.splice(0, events.length - 50_000);
     },
     async listOrders(page, pageSize): Promise<OrderPage> {
@@ -85,6 +85,33 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
       o.status = status;
       return true;
     },
+    async campaignMetrics(since: Date): Promise<CampaignMetrics[]> {
+      const t0 = since.getTime();
+      const recent = events.filter((e) => e.at >= t0);
+      const uniq = (id: string, type: string) =>
+        new Set(recent.filter((e) => e.campaignId === id && e.type === type).map((e) => e.sessionId)).size;
+      return drafts
+        .map((d) => ({
+          campaignId: d.id!,
+          slug: d.slug,
+          internalName: d.internalName,
+          brand: d.brand.name,
+          status: d.status,
+          visitas: new Set(recent.filter((e) => e.campaignId === d.id).map((e) => e.sessionId)).size,
+          reproducciones: uniq(d.id!, "play"),
+          minutos:
+            Math.round(
+              (recent.filter((e) => e.campaignId === d.id && e.type === "watch").reduce((a, e) => a + (e.atSecond ?? 0), 0) / 60) * 10,
+            ) / 10,
+          finalizaron: uniq(d.id!, "ended"),
+          clicTienda: uniq(d.id!, "store_click"),
+          formularios: uniq(d.id!, "form_submit"),
+          clicWhatsapp: uniq(d.id!, "wa_click"),
+          pedidos: orders.filter((o) => o.campaignId === d.id && Date.parse(o.createdAt) >= t0).length,
+        }))
+        .sort((a, b) => b.visitas - a.visitas);
+    },
+
     async listCampaigns(): Promise<CampaignSummary[]> {
       return drafts.map((d) => ({
         id: d.id!,

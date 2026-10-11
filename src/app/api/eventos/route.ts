@@ -29,6 +29,8 @@ export async function POST(req: Request) {
     const id = await campaignId(b.slug);
     if (!id) return done;
     const at = typeof b.at === "number" && Number.isFinite(b.at) && b.at >= 0 ? Math.min(Math.floor(b.at), 86_400) : null;
+    // 'watch' = segundos vistos desde el último envío: 1–60, si no, se descarta.
+    if (type === "watch" && (at === null || at < 1 || at > 60)) return done;
     await getStore().recordEvent({ campaignId: id, sessionId: b.sessionId, type, atSecond: at });
   } catch (err) {
     console.error("eventos:", err instanceof Error ? err.message : "error");
