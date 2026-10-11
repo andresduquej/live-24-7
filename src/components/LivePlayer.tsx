@@ -8,6 +8,7 @@ import { whatsappLink } from "@/lib/order";
 import Sheet from "./Sheet";
 import OrderForm from "./OrderForm";
 import NotifyForm from "./NotifyForm";
+import { Heart, HeartsLayer, type HeartsHandle } from "./Hearts";
 import { initPixels, pixel } from "@/lib/pixels";
 import { designStyle } from "@/lib/formStyle";
 import { track } from "@/lib/track";
@@ -65,20 +66,53 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     void el.play();
   }
 
-  function togglePlay() {
+  // El visitante no puede pausar (D-51): el live sigue siempre. Solo el arranque, si el navegador lo bloquea.
+  function start() {
     const el = video.current;
-    if (!el || ended) return;
-    if (el.paused) void el.play();
-    else el.pause();
+    if (el && el.paused && !ended) void el.play();
   }
 
-  function unmute() {
+  function toggleSound() {
     const el = video.current;
     if (!el) return;
-    el.muted = false;
-    setMuted(false);
-    if (el.paused) void el.play();
+    const next = !el.muted;
+    el.muted = next;
+    setMuted(next);
+    if (el.paused && !ended) void el.play();
   }
+
+  // Si el sistema pausa el video (otra app, pestaña oculta), se reanuda solo al volver.
+  const endedRef = useRef(false);
+  endedRef.current = ended;
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "visible" && played.current && !endedRef.current) video.current?.paused && void video.current.play();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    // iOS: sin zoom con pellizco en el live.
+    const noZoom = (e: Event) => e.preventDefault();
+    document.addEventListener("gesturestart", noZoom);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      document.removeEventListener("gesturestart", noZoom);
+    };
+  }, []);
+
+  // Doble toque sobre el video = corazón grande (como TikTok). Un toque no hace nada (ni pausa ni zoom).
+  const hearts = useRef<HeartsHandle>(null);
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  function onShieldTap(e: React.PointerEvent<HTMLDivElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const prev = lastTap.current;
+    if (prev && e.timeStamp - prev.t < 320 && Math.hypot(prev.x - x, prev.y - y) < 50) {
+      if (exp.hearts.enabled) hearts.current?.burst(x, y);
+      lastTap.current = null;
+    } else lastTap.current = { t: e.timeStamp, x, y };
+    start(); // por si el navegador bloqueó el arranque automático
+  }
+  const waPhoneNum = exp.waButton.phone || campaign.whatsapp;
+  const waBtnHref = whatsappLink(waPhoneNum, exp.waButton.message.replaceAll("{producto}", campaign.product.name).replaceAll("{marca}", campaign.brand));
 
   const source = playbackId ? { playbackId } : { src };
   // Portada inmediata: la de la campaña o, con Mux, un fotograma del inicio (ligero, WebP).
@@ -87,7 +121,6 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   // Mismos eventos para Mux y YouTube: el reloj de los comentarios es el del reproductor.
   type Ev = { currentTarget: PlayerHandle };
   const handlers = {
-    onClick: togglePlay,
     onTimeUpdate: (e: Ev) => {
       setTime(e.currentTarget.currentTime);
       if (!e.currentTarget.paused) meter.current?.tick(e.currentTarget.currentTime);
@@ -98,9 +131,14 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     },
     onLoadedMetadata: (e: Ev) => setDuration(e.currentTarget.duration || 0),
     onVolumeChange: (e: Ev) => setMuted(e.currentTarget.muted),
-    onPause: () => {
+    onPause: (e: Ev) => {
       setPaused(true);
       meter.current?.reset();
+      // Nadie pausa el live: si se detuvo con la página visible (y no terminó), sigue.
+      if (played.current && !endedRef.current && document.visibilityState === "visible") {
+        const el = e.currentTarget;
+        setTimeout(() => !endedRef.current && el.paused && void el.play(), 150);
+      }
     },
     onPlay: (e: Ev) => {
       setPaused(false);
@@ -260,14 +298,18 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
           />
         )}
 
-        {!ended && muted && (
-          <button type="button" className="unmute" onClick={unmute}>
-            🔇 Activar sonido
+        {/* Capa sobre el video: bloquea pausar, zoom y los controles del reproductor. */}
+        {!ended && <div className="tapshield" onPointerUp={onShieldTap} onContextMenu={(e) => e.preventDefault()} aria-hidden="true" />}
+        {!ended && exp.hearts.enabled && <HeartsLayer ref={hearts} simulate={exp.hearts.simulate} running={!paused} />}
+
+        {!ended && (
+          <button type="button" className={muted ? "unmute" : "soundbtn"} onClick={toggleSound} aria-label={muted ? "Activar sonido" : "Silenciar"}>
+            {muted ? "🔇 Activar sonido" : "🔊"}
           </button>
         )}
 
-        {!ended && paused && (played.current || !autoplayGrace) && (
-          <button type="button" className="bigplay" onClick={togglePlay} aria-label="Reproducir">
+        {!ended && paused && !played.current && !autoplayGrace && (
+          <button type="button" className="bigplay" onClick={start} aria-label="Reproducir">
             <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z" /></svg>
           </button>
         )}
@@ -292,10 +334,32 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
         {!ended && (
           <div className="livebar">
             <button type="button" className="ctabtn" onClick={openCta}>{exp.cta.label}</button>
-            {exp.chat.enabled && (
+            {exp.chat.enabled ? (
               <form className="chat" onSubmit={sendChat}>
                 <input name="msg" maxLength={200} placeholder={exp.chat.placeholder} aria-label="Escribe un comentario" autoComplete="off" />
               </form>
+            ) : (
+              <span className="chat" />
+            )}
+            {exp.waButton.enabled && waPhoneNum && (
+              <a
+                className="roundbtn wa"
+                href={waBtnHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Escribir por WhatsApp"
+                onClick={() => {
+                  track(slug, "wa_click", time);
+                  pixel("Contact", {});
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.8 14.1c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1a17 17 0 0 1-1.8-.7 13.7 13.7 0 0 1-5.2-4.6 5.9 5.9 0 0 1-1.2-3.1 3.4 3.4 0 0 1 1-2.5 1.1 1.1 0 0 1 .8-.4h.6c.2 0 .4 0 .7.5l.9 2.2a.6.6 0 0 1 0 .6 2.3 2.3 0 0 1-.4.6c-.2.2-.4.4-.2.8a8.5 8.5 0 0 0 1.6 2 7.7 7.7 0 0 0 2.3 1.4c.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.2.6.4a2.6 2.6 0 0 1-.1 1.5Z" /></svg>
+              </a>
+            )}
+            {exp.hearts.enabled && (
+              <button type="button" className="roundbtn like" aria-label="Me gusta" onClick={(e) => { hearts.current?.like(); e.currentTarget.classList.remove("pop"); void e.currentTarget.offsetWidth; e.currentTarget.classList.add("pop"); }}>
+                <Heart />
+              </button>
             )}
           </div>
         )}

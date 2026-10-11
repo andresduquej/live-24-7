@@ -168,3 +168,16 @@ test("D-47: contador de espectadores — rango por defecto, normalización y mov
   assert.equal(formatViewers(234), "234");
   assert.equal(formatViewers(1234), "1,2 mil");
 });
+
+test("D-51: corazones y botón de WhatsApp — valores por defecto y número normalizado", async () => {
+  const { normalizeExperience, validateExperience, waPhone } = await import("../src/lib/experience.ts");
+  const d = normalizeExperience({});
+  assert.deepEqual(d.hearts, { enabled: true, simulate: true });
+  assert.equal(d.waButton.enabled, true);
+  assert.equal(d.waButton.phone, "");
+  assert.equal(waPhone("300 123 4567"), "573001234567");
+  assert.equal(waPhone("+57 300-123-4567"), "573001234567");
+  assert.equal(waPhone("12345"), "");
+  assert.ok(validateExperience({ waButton: { phone: "12345" } }).waButton);
+  assert.equal(normalizeExperience({ waButton: { enabled: false, phone: "3001234567" } }).waButton.phone, "573001234567");
+});

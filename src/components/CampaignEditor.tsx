@@ -310,6 +310,18 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
         )}
         {x.audience.enabled && <p className="hint">Cada visitante ve un número al azar dentro del rango, que sube y baja poco a poco.</p>}
         {err("audience")}
+        {chk("Corazones: botón ❤ abajo a la derecha (y doble toque sobre el video)", "hearts.enabled", x.hearts.enabled)}
+        {x.hearts.enabled && chk("Simular corazones de otras personas", "hearts.simulate", x.hearts.simulate)}
+        {chk("Botón de WhatsApp en la barra del live (entre el chat y el corazón)", "waButton.enabled", x.waButton.enabled)}
+        {x.waButton.enabled && (
+          <>
+            {txt("Número de WhatsApp", "waButton.phone", x.waButton.phone, { placeholder: "Vacío = el WhatsApp de la marca", errKey: "waButton" })}
+            <label>
+              Mensaje que llega escrito <small>{"{producto}"} y {"{marca}"} se reemplazan solos</small>
+              <textarea rows={2} value={x.waButton.message} onChange={(e) => setExp("waButton.message", e.target.value)} />
+            </label>
+          </>
+        )}
         {chk("Simular personas entrando al live", "joins.enabled", x.joins.enabled)}
         {x.joins.enabled && (
           <>
