@@ -171,3 +171,28 @@ test("A-007: sin respuesta de la base se falla rápido (tiempo límite)", async 
   await assert.rejects(s.isSessionHashRevoked("a".repeat(64)));
   assert.ok(Date.now() - t < 2000);
 });
+
+test("D-33/D-35: experiencia y comentarios de espectador se guardan; contactos idempotentes", opts, async () => {
+  const { emptyDraft } = await import("../src/lib/campaignDraft.ts");
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const d = emptyDraft();
+  Object.assign(d, { slug: "exp-" + Date.now(), internalName: "Exp", status: "published", youtubeId: "M7lc1UVf-VE" });
+  d.brand = { name: "Marca Exp", whatsapp: "573001112233" };
+  d.product = { name: "Producto Exp", description: "", priceCop: 1000, active: true };
+  d.comments = [{ t: 1, name: "Ana", text: "hola" }, { t: 2, name: "Usuario #", text: "¿XL?", viewer: true }];
+  d.experience.end.storeUrl = "https://tienda.example.co/";
+  d.experience.joins.everySec = 20;
+  const id = await s.saveCampaign(d);
+  const back = await s.getCampaignDraft(id);
+  assert.equal(back?.experience.end.storeUrl, "https://tienda.example.co/");
+  assert.equal(back?.experience.joins.everySec, 20);
+  assert.deepEqual(back?.comments.map((c) => Boolean(c.viewer)), [false, true]);
+  const pub = await s.getPublishedCampaign(d.slug);
+  assert.equal(pub?.comments[1].viewer, true);
+  const lead = { requestId: randomUUID(), brandId: pub!.brandId, campaignId: pub!.id, email: null, whatsapp: "573001234567", consentText: "Autorizo el uso de mis datos" };
+  assert.equal((await s.createLead(lead)).created, true);
+  assert.equal((await s.createLead(lead)).created, false);
+  const list = await s.listLeads(1, 10);
+  assert.ok(list.items.some((l) => l.whatsapp === "573001234567" && l.brand === "Marca Exp"));
+  await assert.rejects(s.createLead({ ...lead, requestId: randomUUID(), whatsapp: null }));
+});

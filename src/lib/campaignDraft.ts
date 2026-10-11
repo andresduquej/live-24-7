@@ -1,9 +1,10 @@
 // Borrador de campaña del editor: tipos, validación y formato de comentarios. Compartido cliente/servidor.
+import { defaultExperience, validateExperience, type Experience } from "./experience.ts";
 
 export const CAMPAIGN_STATUSES = ["draft", "published", "paused"] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
-export type DraftComment = { t: number; name: string; text: string };
+export type DraftComment = { t: number; name: string; text: string; viewer?: boolean };
 
 export type CampaignDraft = {
   id?: string;
@@ -20,6 +21,7 @@ export type CampaignDraft = {
   showWhatsapp: boolean;
   status: CampaignStatus;
   comments: DraftComment[];
+  experience: Experience;
 };
 
 export type CampaignSummary = {
@@ -84,6 +86,7 @@ export function emptyDraft(): CampaignDraft {
     showWhatsapp: true,
     status: "draft",
     comments: [],
+    experience: defaultExperience(),
   };
 }
 
@@ -103,7 +106,7 @@ export function formatTime(total: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
-/** Una línea por comentario: "m:ss Nombre: texto". Devuelve comentarios y errores por línea. */
+/** Una línea por comentario: "m:ss Nombre: texto". "@Nombre" = espectador simulado ("#" = número al azar). */
 export function parseComments(text: string): { comments: DraftComment[]; errors: string[] } {
   const comments: DraftComment[] = [];
   const errors: string[] = [];
@@ -125,14 +128,21 @@ export function parseComments(text: string): { comments: DraftComment[]; errors:
       errors.push(`Línea ${i + 1}: máximo 200 caracteres`);
       return;
     }
-    comments.push({ t, name: m[2].trim(), text: textPart });
+    const rawName = m[2].trim();
+    const viewer = rawName.startsWith("@");
+    const name = viewer ? rawName.slice(1).trim() : rawName;
+    if (!name) {
+      errors.push(`Línea ${i + 1}: falta el nombre después de @`);
+      return;
+    }
+    comments.push(viewer ? { t, name, text: textPart, viewer } : { t, name, text: textPart });
   });
   comments.sort((a, b) => a.t - b.t);
   return { comments, errors };
 }
 
 export function formatComments(comments: DraftComment[]): string {
-  return [...comments].sort((a, b) => a.t - b.t).map((c) => `${formatTime(c.t)} ${c.name}: ${c.text}`).join("\n");
+  return [...comments].sort((a, b) => a.t - b.t).map((c) => `${formatTime(c.t)} ${c.viewer ? "@" : ""}${c.name}: ${c.text}`).join("\n");
 }
 
 export function slugify(s: string): string {
@@ -178,5 +188,8 @@ export function validateDraft(d: CampaignDraft): DraftErrors {
   if ([d.brand.name, d.product.name, d.internalName, d.slug].some((x) => CONTROL.test(x))) e.internalName = "Hay caracteres no válidos";
   if (d.status === "published" && !d.showForm && !d.showWhatsapp) e.showForm = "Activa el formulario o WhatsApp";
   if (d.showWhatsapp && !d.brand.whatsapp) e.brandWhatsapp = "Falta el WhatsApp de la marca";
+  Object.assign(e, validateExperience(d.experience));
+  if (d.experience?.cta?.action === "whatsapp" && !d.brand.whatsapp) e.brandWhatsapp = "El botón abre WhatsApp: falta el número de la marca";
+  if (d.experience?.cta?.action === "form" && !d.showForm && d.status === "published") e.showForm = "El botón abre el formulario: actívalo";
   return e;
 }

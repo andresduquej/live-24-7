@@ -1,9 +1,10 @@
 // Implementación en memoria: desarrollo local sin Supabase y pruebas.
 import { randomUUID } from "node:crypto";
 import { getCampaign } from "../lib/campaigns.ts";
+import { normalizeExperience } from "../lib/experience.ts";
 import type { CampaignDraft, CampaignSummary } from "../lib/campaignDraft.ts";
 import { SlugTakenError } from "./types.ts";
-import type { CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredOrder } from "./types.ts";
+import type { CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredLead, StoredOrder } from "./types.ts";
 
 function seed(): CampaignDraft[] {
   const c = getCampaign("demo-bebes");
@@ -24,6 +25,7 @@ function seed(): CampaignDraft[] {
       showWhatsapp: c.options.whatsapp,
       status: "published",
       comments: c.comments,
+      experience: c.experience,
     },
   ];
 }
@@ -51,6 +53,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
   const loginAttempts = new Map<string, { id: string; t: number }[]>();
   let loginSeq = 0;
   const revokedHashes = new Map<string, number>();
+  const leads: StoredLead[] = [];
   return {
     kind: "memory",
     events,
@@ -73,6 +76,7 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
         comments: [...d.comments].sort((a, b) => a.t - b.t),
         whatsapp: d.brand.whatsapp,
         options: { form: d.showForm, whatsapp: d.showWhatsapp },
+        experience: normalizeExperience(d.experience),
       } satisfies StoredCampaign;
     },
     async createOrder(order: NewOrder) {
@@ -112,6 +116,15 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
     },
     async isSessionHashRevoked(tokenHash) {
       return (revokedHashes.get(tokenHash) ?? 0) >= Date.now();
+    },
+    async createLead(l) {
+      if (leads.some((x) => x.requestId === l.requestId)) return { created: false };
+      const d = drafts.find((x) => x.id === l.campaignId);
+      leads.unshift({ ...l, id: randomUUID(), createdAt: new Date().toISOString(), brand: d?.brand.name ?? "", campaign: d?.internalName ?? "" });
+      return { created: true };
+    },
+    async listLeads(page, pageSize) {
+      return { items: leads.slice((page - 1) * pageSize, page * pageSize), total: leads.length, page, pageSize };
     },
     async recordEvent(e) {
       events.push({ ...e, at: Date.now() });

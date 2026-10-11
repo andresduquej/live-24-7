@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseYouTubeId, validateDraft, CAMPAIGN_STATUSES, type CampaignDraft } from "@/lib/campaignDraft";
 import { checkYouTubeEmbed } from "@/server/youtube";
+import { normalizeExperience, validateExperience } from "@/lib/experience";
 import { guardMutation } from "@/server/adminGuard";
 import { getStore, readBody } from "@/server/store";
 import { InvalidDataError, NotFoundError, SlugTakenError } from "@/server/types";
@@ -44,8 +45,10 @@ function toDraft(b: Record<string, unknown>): CampaignDraft {
     status: (CAMPAIGN_STATUSES as readonly string[]).includes(String(b.status)) ? (b.status as CampaignDraft["status"]) : "draft",
     comments: comments.map((c) => {
       const o = (c ?? {}) as Record<string, unknown>;
-      return { t: int(o.t), name: str(o.name, 40).trim(), text: str(o.text, 200).trim() };
+      const base = { t: int(o.t), name: str(o.name, 40).trim(), text: str(o.text, 200).trim() };
+      return o.viewer === true ? { ...base, viewer: true } : base;
     }),
+    experience: normalizeExperience(b.experience),
   };
 }
 
@@ -55,13 +58,17 @@ export async function POST(req: Request) {
   const raw = await readBody(req, 64_000);
   if (raw === null) return NextResponse.json({ message: "Demasiado grande" }, { status: 413 });
   let draft: CampaignDraft;
+  let rawExperience: unknown;
   try {
-    draft = toDraft(JSON.parse(raw));
+    const body = JSON.parse(raw);
+    rawExperience = body?.experience;
+    draft = toDraft(body);
   } catch {
     // JSON roto o id no válido
     return NextResponse.json({ message: "Solicitud no válida" }, { status: 400 });
   }
-  const errors = validateDraft(draft);
+  // Las URLs mal escritas se vacían al normalizar: se avisan sobre lo que escribió el operador.
+  const errors = { ...validateExperience(rawExperience), ...validateDraft(draft) };
   if (Object.keys(errors).length) return NextResponse.json({ message: "Revisa los campos marcados", errors }, { status: 422 });
   // YouTube: el video debe permitir la inserción en otros sitios, si no la página quedaría en negro (D-32).
   if (draft.youtubeId) {

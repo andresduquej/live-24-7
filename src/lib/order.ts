@@ -74,6 +74,25 @@ export function validateOrder(o: OrderInput): OrderErrors {
   return e;
 }
 
+/** Mensaje de WhatsApp con TODO el pedido, para la tienda (pedido de Andrés 2026-10-11). */
+export function orderWhatsappText(code: string, o: OrderInput, priceCop: number): string {
+  const lines = [
+    `Hola, acabo de hacer un pedido 🛍`,
+    ``,
+    `*Pedido:* ${code}`,
+    `*Producto:* ${o.producto}`,
+    `*Precio:* $ ${priceCop.toLocaleString("es-CO")}`,
+    `*Pago:* contra entrega`,
+    ``,
+    `*Nombre:* ${o.nombres}`,
+    `*Celular:* ${o.telefono}`,
+    `*Dirección:* ${o.direccion}${o.complemento ? ` (${o.complemento})` : ""}`,
+    `*Municipio:* ${o.municipio}, ${o.departamento}`,
+  ];
+  if (o.correo) lines.push(`*Correo:* ${o.correo}`);
+  return lines.join("\n");
+}
+
 export function whatsappLink(phone: string, text: string): string {
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }

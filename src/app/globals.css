@@ -4,9 +4,9 @@ a{color:inherit}
 
 .live{min-height:100dvh;display:flex;flex-direction:column;background:#000}
 .stage{position:relative;flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.player{display:block;width:100%;height:100%;max-height:calc(100dvh - 72px);object-fit:contain;background:#000;cursor:pointer}
+.player{display:block;width:100%;height:100%;max-height:100dvh;object-fit:contain;background:#000;cursor:pointer}
 
-.comments{position:absolute;left:8px;right:30%;bottom:72px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.comments{position:absolute;left:8px;right:22%;bottom:64px;z-index:3;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .comments li{background:rgba(0,0,0,.55);border-radius:14px;padding:6px 10px;font-size:14px;line-height:1.3;animation:in .25s ease-out}
 .comments strong{margin-right:4px}
 .badge{font-size:10px;background:#ff2d55;border-radius:6px;padding:1px 5px;margin-right:4px;vertical-align:1px}
@@ -53,7 +53,7 @@ a{color:inherit}
 .pager{display:flex;gap:16px;justify-content:center;font-size:14px}
 @media (prefers-reduced-motion: reduce){.comments li{animation:none}}
 
-.unmute{position:absolute;top:14px;right:12px;z-index:4;background:rgba(0,0,0,.6);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:9px 14px;font-size:14px;cursor:pointer}
+.unmute{position:absolute;top:58px;right:10px;z-index:4;background:rgba(0,0,0,.6);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:9px 14px;font-size:14px;cursor:pointer}
 .bigplay{position:absolute;inset:0;margin:auto;width:84px;height:84px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;z-index:3;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2);z-index:2}
 .progress span{display:block;height:100%;background:#ff2d55;transform-origin:left;transition:transform .25s linear}
@@ -87,9 +87,52 @@ a{color:inherit}
 .hint{font-size:13px;color:#666}
 
 /* YouTube camuflado (D-32): iframe al doble de alto, centrado; título y logo quedan fuera. */
-.ytwrap{position:relative;overflow:hidden;background:#000;cursor:pointer;width:100%;height:calc(100dvh - 72px)}
+.ytwrap{position:relative;overflow:hidden;background:#000;cursor:pointer;width:100%;height:100dvh}
 /* Ancho mínimo = alto × 9/16: un video vertical llena la pantalla sin franjas (recorta pocos px a los lados). */
 .ytwrap{container-type:size}
 .ytframe{position:absolute;left:50%;top:-50%;width:max(100%,calc(100cqh * 9 / 16));height:200%;transform:translateX(-50%);pointer-events:none}
 .ytframe iframe{width:100%;height:100%;border:0}
 .ytveil{position:absolute;inset:0;background:#000 center/cover no-repeat;transition:opacity .3s}
+
+/* ── Experiencia tipo live (D-33/34/35) ── */
+.live{height:100dvh;min-height:0}
+.stage{height:100dvh}
+.livetop{position:absolute;top:10px;left:10px;right:10px;z-index:4;display:flex;align-items:center;gap:8px;pointer-events:none}
+.host{display:flex;align-items:center;gap:7px;background:rgba(0,0,0,.4);border-radius:999px;padding:4px 12px 4px 4px;font-weight:700;font-size:14px;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hostav{flex:none;width:30px;height:30px;border-radius:50%;background:#ff2d55;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
+.hostav.big{width:64px;height:64px;font-size:28px}
+.rbadge{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;letter-spacing:.03em}
+.comments li.c-join{background:rgba(0,0,0,.28);font-size:13px;opacity:.9}
+.comments li.c-viewer strong,.comments li.c-me strong{color:#c9c9c9;font-weight:600}
+.comments li.c-me{background:rgba(255,45,85,.35)}
+.livebar{position:absolute;left:8px;right:8px;bottom:12px;z-index:4;display:flex;gap:8px;align-items:center}
+.ctabtn{flex:none;background:#ff2d55;color:#fff;border:0;border-radius:999px;padding:11px 16px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35);max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat{flex:1;min-width:0}
+.chat input{width:100%;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:11px 14px;font-size:16px}
+.chat input::placeholder{color:#cfcfcf}
+.end{gap:10px;padding:24px 18px;justify-content:center}
+.endbrand{font-size:14px!important;color:#aaa;margin-top:-6px!important}
+.endbtns{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px;margin-top:10px}
+.eb{display:block;text-align:center;background:#2a2a2a;color:#fff;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;text-decoration:none;cursor:pointer}
+.eb.primary{background:#ff2d55}.eb.buy{background:#22a55a}
+.sheetwrap{position:fixed;inset:0;z-index:20}
+.sheetbg{position:absolute;inset:0;background:rgba(0,0,0,.45);border:0;width:100%;cursor:pointer}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:82dvh;background:#fff;color:#111;border-radius:18px 18px 0 0;display:flex;flex-direction:column;animation:up .22s ease-out;outline:none;max-width:560px;margin:0 auto}
+.sheet.tall{height:88dvh;max-height:88dvh}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+@media (prefers-reduced-motion: reduce){.sheet{animation:none}}
+.sheethead{position:relative;display:flex;align-items:center;gap:10px;padding:18px 14px 10px;border-bottom:1px solid #eee}
+.sheethead strong{flex:1;font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grab{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:40px;height:4px;border-radius:2px;background:#ccc}
+.sheetx{background:#f0f0f0;border:0;border-radius:50%;width:32px;height:32px;font-size:15px;cursor:pointer;color:#333}
+.sheetprice{font-weight:800;color:#ff2d55}
+.sheetopen{font-size:13px;color:#555}
+.sheetbody{overflow:auto;padding:4px 16px 24px;flex:1}
+.sheet.tall .sheetbody{padding:0}
+.sheetframe{width:100%;height:100%;border:0;display:block}
+.sheetdesc{font-size:14px;color:#555;margin:10px 0 0}
+.stepinfo{font-size:13px;color:#888;margin:0}
+.step{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.step[hidden]{display:none}
+.consent{flex-direction:row!important;align-items:flex-start;gap:8px!important;font-size:12.5px!important;color:#555}
+.consent input{margin-top:2px;width:18px;height:18px;flex:none}

@@ -2,11 +2,13 @@
 // Solo se usa en el servidor. Sin dependencias: fetch nativo.
 import { InvalidDataError, NotFoundError, SlugTakenError } from "./types.ts";
 import type { CampaignDraft, CampaignStatus, CampaignSummary } from "../lib/campaignDraft.ts";
+import { normalizeExperience } from "../lib/experience.ts";
 import type {
   CampaignMetrics,
   NewEvent,
   NewOrder,
   OrderPage,
+  LeadPage,
   OrderStatus,
   Store,
   StoredCampaign,
@@ -69,8 +71,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
 
     async getPublishedCampaign(slug) {
       const q =
-        "campaigns?select=id,brand_id,slug,mux_playback_id,video_src,youtube_id,poster_url,start_seconds,show_form,show_whatsapp," +
-        "products!inner(name,description,price_cop,active),brands(name,whatsapp),scheduled_comments(at_second,display_name,body)" +
+        "campaigns?select=id,brand_id,slug,mux_playback_id,video_src,youtube_id,poster_url,start_seconds,show_form,show_whatsapp,experience," +
+        "products!inner(name,description,price_cop,active),brands(name,whatsapp),scheduled_comments(at_second,display_name,body,kind)" +
         `&slug=eq.${encodeURIComponent(slug)}&status=eq.published&products.active=eq.true&limit=1`;
       const rows = await json<Row[]>(await call(q), "campaña");
       const r = rows[0];
@@ -92,10 +94,11 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         },
         product: { name: String(p.name), priceCop: Number(p.price_cop), description: String(p.description ?? "") },
         comments: ((r.scheduled_comments as Row[]) ?? [])
-          .map((c) => ({ t: Number(c.at_second), name: String(c.display_name), text: String(c.body) }))
+          .map((c) => ({ t: Number(c.at_second), name: String(c.display_name), text: String(c.body), ...(c.kind === "viewer" ? { viewer: true } : {}) }))
           .sort((a, b) => a.t - b.t),
         whatsapp: String(b.whatsapp ?? ""),
         options: { form: Boolean(r.show_form), whatsapp: Boolean(r.show_whatsapp) },
+        experience: normalizeExperience(r.experience),
       } satisfies StoredCampaign;
     },
 
@@ -164,6 +167,36 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async isSessionHashRevoked(tokenHash) {
       const res = await call("rpc/session_is_revoked", { method: "POST", body: JSON.stringify({ p_token_hash: tokenHash }) });
       return (await json<boolean>(res, "sesión")) === true;
+    },
+
+    async createLead(l) {
+      const res = await call("leads?on_conflict=request_id", {
+        method: "POST",
+        prefer: "resolution=ignore-duplicates,return=representation",
+        body: JSON.stringify({
+          request_id: l.requestId, brand_id: l.brandId, campaign_id: l.campaignId,
+          email: l.email, whatsapp: l.whatsapp, consent_text: l.consentText,
+        }),
+      });
+      const rows = await json<Row[]>(res, "contacto");
+      return { created: rows.length === 1 };
+    },
+    async listLeads(page, pageSize): Promise<LeadPage> {
+      const from = (page - 1) * pageSize;
+      const res = await call(`leads?select=*,brands(name),campaigns(internal_name)&order=created_at.desc,id.desc`, {
+        prefer: "count=exact",
+        headers: { range: `${from}-${from + pageSize - 1}`, "range-unit": "items" },
+      });
+      if (!res.ok && res.status !== 416) throw new StoreError(`contactos: HTTP ${res.status}`);
+      const rows = res.status === 416 ? [] : ((await res.json()) as Row[]);
+      const items = rows.map((r) => ({
+        id: String(r.id), requestId: String(r.request_id), brandId: String(r.brand_id), campaignId: String(r.campaign_id ?? ""),
+        email: r.email ? String(r.email) : null, whatsapp: r.whatsapp ? String(r.whatsapp) : null,
+        consentText: String(r.consent_text), createdAt: String(r.created_at),
+        brand: String((r.brands as Row | null)?.name ?? ""), campaign: String((r.campaigns as Row | null)?.internal_name ?? ""),
+      }));
+      const total = Number((res.headers.get("content-range") ?? "*/0").split("/")[1]) || 0;
+      return { items, total, page, pageSize };
     },
 
     async recordEvent(e: NewEvent) {
@@ -237,7 +270,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async getCampaignDraft(id): Promise<CampaignDraft | null> {
       const rows = await json<Row[]>(
         await call(
-          `campaigns?id=eq.${encodeURIComponent(id)}&select=*,brands(id,name,whatsapp),products(id,name,description,price_cop,active),scheduled_comments(at_second,display_name,body)&limit=1`,
+          `campaigns?id=eq.${encodeURIComponent(id)}&select=*,brands(id,name,whatsapp),products(id,name,description,price_cop,active),scheduled_comments(at_second,display_name,body,kind)&limit=1`,
         ),
         "campaña",
       );
@@ -266,8 +299,9 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         showWhatsapp: Boolean(r.show_whatsapp),
         status: r.status as CampaignStatus,
         comments: ((r.scheduled_comments as Row[]) ?? [])
-          .map((c) => ({ t: Number(c.at_second), name: String(c.display_name), text: String(c.body) }))
+          .map((c) => ({ t: Number(c.at_second), name: String(c.display_name), text: String(c.body), ...(c.kind === "viewer" ? { viewer: true } : {}) }))
           .sort((a, b) => a.t - b.t),
+        experience: normalizeExperience(r.experience),
       };
     },
 
@@ -292,7 +326,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         show_form: d.showForm,
         show_whatsapp: d.showWhatsapp,
         status: d.status,
-        comments: d.comments.map((c) => ({ at_second: c.t, display_name: c.name, body: c.text })),
+        comments: d.comments.map((c) => ({ at_second: c.t, display_name: c.name, body: c.text, kind: c.viewer ? "viewer" : "brand" })),
+        experience: normalizeExperience(d.experience),
       };
       const res = await call("rpc/save_campaign", { method: "POST", body: JSON.stringify({ p }) });
       if (res.status === 409) throw new SlugTakenError("enlace en uso");

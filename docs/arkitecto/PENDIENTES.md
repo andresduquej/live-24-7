@@ -21,3 +21,6 @@
 | P-25 | Mencionar la cookie técnica de medición (`lv_s`) en el aviso de privacidad de las landings (Ley 1581). | Aviso legal | Andrés |
 | P-26 | YouTube: ✅ video vertical real EHZFnid4wC4 probado (sin marcas de YouTube, sin anuncios ni subtítulos, final propio). Falta: velocidad en celular real 4G. Nota: en Studio la casilla se llama «Permitir incorporación» (sección Licencia). | Validar D-32 | Andrés → Arkitecto |
 | P-25b | Aviso de privacidad: incluir el reproductor de YouTube (youtube-nocookie) además de la cookie lv_s. | A-007 | Andrés |
+| P-27 | Notificación automática del pedido al WhatsApp de la tienda sin que el comprador toque nada: requiere WhatsApp Business API (Meta) o un correo/Telegram a la tienda. | D-36 | Andrés decide canal |
+| P-28 | Ideas de las referencias (ILP / HAM LATAM): contador de espectadores, ícono WhatsApp y corazones en la barra, tarjeta flotante del producto, ventana de oferta con cuenta regresiva, packs con talla/color por unidad y subtotal/descuento/total. | Referencias de Andrés | Andrés prioriza |
+| P-29 | Contactos (leads): plazo de conservación y borrado a petición (Ley 1581); hoy no se purgan. | D-35 | Andrés (con P-21) |

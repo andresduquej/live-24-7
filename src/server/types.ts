@@ -52,6 +52,9 @@ export type StoredOrder = NewOrder & {
 export type NewEvent = { campaignId: string; sessionId: string; type: EventType; atSecond: number | null };
 
 export type OrderPage = { items: StoredOrder[]; total: number; page: number; pageSize: number };
+export type NewLead = { requestId: string; brandId: string; campaignId: string; email: string | null; whatsapp: string | null; consentText: string };
+export type StoredLead = NewLead & { id: string; createdAt: string; brand: string; campaign: string };
+export type LeadPage = { items: StoredLead[]; total: number; page: number; pageSize: number };
 
 export interface Store {
   readonly kind: "memory" | "supabase";
@@ -75,6 +78,10 @@ export interface Store {
   releaseLoginAttempt(id: string): Promise<void>;
   revokeSessionHash(tokenHash: string, expiresAt: Date): Promise<void>;
   isSessionHashRevoked(tokenHash: string): Promise<boolean>;
+  // Contactos "Avísame" (D-35)
+  /** Idempotente por requestId. */
+  createLead(lead: NewLead): Promise<{ created: boolean }>;
+  listLeads(page: number, pageSize: number): Promise<LeadPage>;
 }
 
 export class SlugTakenError extends Error {}

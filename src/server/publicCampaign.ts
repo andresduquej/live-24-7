@@ -11,5 +11,6 @@ export function toPublic(c: StoredCampaign): Campaign {
     comments: c.comments,
     whatsapp: c.whatsapp,
     options: c.options,
+    experience: c.experience,
   };
 }

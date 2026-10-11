@@ -10,7 +10,8 @@ const TEST_STREAMS = "https://test-streams.mux.dev"; // solo la campaña de demo
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' ${YT_SCRIPT}`,
-  `frame-src ${YT_FRAME}`,
+  // https: la tienda / enlaces configurados por campaña se abren en la hoja inferior (D-34).
+  `frame-src ${YT_FRAME} https:`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${MUX} https://i.ytimg.com`,
   `media-src 'self' blob: ${MUX} ${TEST_STREAMS}`,

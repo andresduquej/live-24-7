@@ -1,10 +1,11 @@
 "use client";
 
+import { newRequestId } from "@/lib/uuid";
 import { useRef, useState, type FormEvent } from "react";
-import { DIVIPOLA, municipioOptions, normalizeOrder, validateOrder, whatsappLink, type OrderErrors } from "@/lib/order";
+import { DIVIPOLA, municipioOptions, normalizeOrder, orderWhatsappText, validateOrder, whatsappLink, type OrderErrors, type OrderInput } from "@/lib/order";
 import { track } from "@/lib/track";
 
-type Props = { slug: string; product: string; whatsapp: string; showForm: boolean; showWhatsapp: boolean };
+type Props = { slug: string; product: string; priceCop?: number; whatsapp: string; showForm: boolean; showWhatsapp: boolean; steps?: boolean };
 
 const FIELDS = [
   { name: "nombres", label: "Nombres completos", autoComplete: "name" },
@@ -14,7 +15,20 @@ const FIELDS = [
   { name: "correo", label: "Correo electrónico — opcional", autoComplete: "email", inputMode: "email" as const },
 ] as const;
 
-export default function OrderForm({ slug, product, whatsapp, showForm, showWhatsapp }: Props) {
+export default function OrderForm({ slug, product, priceCop = 0, whatsapp, showForm, showWhatsapp, steps = false }: Props) {
+  const [sent, setSent] = useState<OrderInput | null>(null);
+  // Por pasos (estilo WhatsApp Flows) dentro de la hoja del live: 1) contacto 2) entrega.
+  const [step, setStep] = useState(1);
+  const formRef = useRef<HTMLFormElement>(null);
+  function next() {
+    const f = formRef.current;
+    if (!f) return;
+    const found = validateOrder(normalizeOrder({ ...Object.fromEntries(new FormData(f)), producto: product }));
+    const mine: OrderErrors = {};
+    for (const k of ["nombres", "telefono"] as const) if (found[k]) mine[k] = found[k];
+    setErrors(mine);
+    if (!Object.keys(mine).length) setStep(2);
+  }
   const [errors, setErrors] = useState<OrderErrors>({});
   const [code, setCode] = useState<string | null>(null);
   const [stored, setStored] = useState(true);
@@ -30,8 +44,9 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
     const order = normalizeOrder({ ...Object.fromEntries(new FormData(ev.currentTarget)), producto: product });
     const found = validateOrder(order);
     setErrors(found);
+    if (steps && (found.nombres || found.telefono)) setStep(1);
     if (Object.keys(found).length) return;
-    requestId.current ??= crypto.randomUUID();
+    requestId.current ??= newRequestId();
     setSending(true);
     setFailure(null);
     try {
@@ -48,6 +63,7 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
       }
       track(slug, "form_submit");
       setStored(data.stored !== false);
+      setSent(order);
       setCode(data.code);
     } catch {
       setFailure("Sin conexión. Intenta de nuevo.");
@@ -81,9 +97,9 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
           <a
             className="cta wa"
             onClick={() => track(slug, "wa_click")}
-            href={whatsappLink(whatsapp, `Hola, hice el pedido ${code} de ${product}.`)}
+            href={whatsappLink(whatsapp, sent ? orderWhatsappText(code, sent, priceCop) : `Hola, hice el pedido ${code} de ${product}.`)}
           >
-            Confirmar por WhatsApp
+            Enviar mi pedido por WhatsApp
           </a>
         )}
       </section>
@@ -93,9 +109,22 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
   return (
     <section>
       {showForm && (
-        <form onSubmit={submit} noValidate className="form">
-          <h2>Pide con pago contra entrega</h2>
+        <form onSubmit={submit} noValidate className="form" ref={formRef}>
+          {steps ? (
+            <p className="stepinfo">Paso {step} de 2 · {step === 1 ? "Tus datos" : "Entrega · pagas al recibir"}</p>
+          ) : (
+            <h2>Pide con pago contra entrega</h2>
+          )}
+          <fieldset className="step" hidden={steps && step !== 1}>
           {FIELDS.slice(0, 2).map((f) => field(f))}
+          {steps && (
+            <button type="button" className="cta" onClick={next}>Continuar →</button>
+          )}
+          </fieldset>
+          <fieldset className="step" hidden={steps && step !== 2}>
+          {steps && (
+            <button type="button" className="link" onClick={() => setStep(1)}>← Volver</button>
+          )}
           <label>
             Departamento
             <select name="departamento" value={dpto} onChange={(e) => setDpto(e.target.value)} aria-invalid={Boolean(errors.departamento)}>
@@ -118,6 +147,7 @@ export default function OrderForm({ slug, product, whatsapp, showForm, showWhats
           <button type="submit" className="cta" disabled={sending}>
             {sending ? "Enviando…" : "Confirmar pedido"}
           </button>
+          </fieldset>
         </form>
       )}
       {showWhatsapp && (

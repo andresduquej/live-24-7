@@ -1,9 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import MuxVideo from "@mux/mux-video-react";
-import { visibleComments, formatCop, type Campaign } from "@/lib/campaigns";
+import { formatCop, type Campaign } from "@/lib/campaigns";
+import { dueComments, greetingMsg, joinMsg, nextJoinDelay, randomNumber, scheduledMsg, viewerName, type FeedMsg } from "@/lib/liveFeed";
+import { whatsappLink } from "@/lib/order";
+import Sheet from "./Sheet";
+import OrderForm from "./OrderForm";
+import NotifyForm from "./NotifyForm";
 import { track } from "@/lib/track";
 import { WatchMeter } from "@/lib/watchMeter";
 import YouTubeVideo, { type PlayerHandle } from "./YouTubeVideo";
@@ -21,8 +25,8 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const [muted, setMuted] = useState(true);
   // Si el navegador bloquea la reproducción automática (p. ej. ahorro de batería), mostrar el botón ▶.
   const [autoplayGrace, setAutoplayGrace] = useState(true);
-  const shown = visibleComments(campaign.comments, time);
-  const storeHref = `/t/${campaign.slug}`;
+  const exp = campaign.experience;
+  const [sheet, setSheet] = useState<null | { kind: "form" | "notify" } | { kind: "url"; url: string; title: string }>(null);
   const slug = campaign.slug;
   const { playbackId, youtubeId, src, poster, startTime } = campaign.video;
 
@@ -108,9 +112,100 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     },
   };
 
+  // ── Chat del live (D-33) ───────────────────────────────────────────────
+  const [visitor, setVisitor] = useState<{ n: number; name: string } | null>(null);
+  const [feed, setFeed] = useState<FeedMsg[]>([]);
+  const seq = useRef(0);
+  const shownIdx = useRef(new Set<number>());
+  const lastTime = useRef(0);
+  const push = (m: FeedMsg | null) => m && setFeed((f) => [...f.slice(-29), m]);
+  const uid = () => `l${++seq.current}`;
+
+  // Nombre genérico del visitante, estable en este navegador.
+  useEffect(() => {
+    let n = Number(localStorage.getItem("lv_viewer_n"));
+    if (!(n >= 100 && n <= 999)) {
+      n = randomNumber();
+      try {
+        localStorage.setItem("lv_viewer_n", String(n));
+      } catch {}
+    }
+    setVisitor({ n, name: viewerName(exp.viewerName, n) });
+  }, [exp.viewerName]);
+
+  // Comentarios programados: aparecen al llegar su segundo; al retroceder se reinician.
+  useEffect(() => {
+    if (!visitor) return;
+    if (time < lastTime.current - 2) {
+      shownIdx.current.clear();
+      setFeed((f) => f.filter((m) => !m.id.startsWith("s")));
+    }
+    lastTime.current = time;
+    const fresh = dueComments(campaign.comments, time).filter((i) => !shownIdx.current.has(i));
+    if (!fresh.length) return;
+    fresh.forEach((i) => shownIdx.current.add(i));
+    setFeed((f) => [...f, ...fresh.map((i) => scheduledMsg(campaign.comments[i], i, visitor.n))].slice(-30));
+  }, [time, visitor, campaign.comments]);
+
+  // Entrada del visitante + saludo de la tienda, una vez, al empezar a reproducir.
+  const greeted = useRef(false);
+  useEffect(() => {
+    if (!visitor || paused || greeted.current) return;
+    greeted.current = true;
+    push(joinMsg(exp, visitor.name, uid()));
+    const t = setTimeout(() => push(greetingMsg(exp, campaign.brand, visitor.name, uid())), 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visitor, paused]);
+
+  // Entradas simuladas mientras el video corre (configurable por campaña).
+  useEffect(() => {
+    if (!exp.joins.enabled || paused || ended || !visitor) return;
+    let t: ReturnType<typeof setTimeout>;
+    let g: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const name = viewerName(exp.viewerName, randomNumber());
+      push(joinMsg(exp, name, uid()));
+      if (exp.joins.greet) g = setTimeout(() => push(greetingMsg(exp, campaign.brand, name, uid())), 2000);
+      t = setTimeout(tick, nextJoinDelay(exp.joins.everySec));
+    };
+    t = setTimeout(tick, nextJoinDelay(exp.joins.everySec));
+    return () => {
+      clearTimeout(t);
+      clearTimeout(g);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused, ended, visitor, exp]);
+
+  function sendChat(ev: React.FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const input = ev.currentTarget.elements.namedItem("msg") as HTMLInputElement;
+    const text = input.value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim().slice(0, 200);
+    if (!text || !visitor) return;
+    push({ id: uid(), kind: "me", name: visitor.name, text });
+    input.value = "";
+  }
+
+  // ── Botón principal y pantalla final (D-34) ────────────────────────────
+  const waHref = whatsappLink(campaign.whatsapp, `Hola, vi el live y quiero: ${campaign.product.name}`);
+  function openCta() {
+    if (exp.cta.action === "whatsapp") {
+      track(slug, "wa_click", time);
+      window.open(waHref, "_blank", "noopener");
+      return;
+    }
+    track(slug, "store_click", time);
+    if (exp.cta.action === "url" && exp.cta.url) setSheet({ kind: "url", url: exp.cta.url, title: exp.cta.label });
+    else setSheet({ kind: "form" });
+  }
+
   return (
     <main className="live">
       <div className="stage">
+        <header className="livetop">
+          <span className="host"><span className="hostav" aria-hidden="true">{campaign.brand.slice(0, 1).toUpperCase()}</span>{campaign.brand}</span>
+          {exp.replayBadge && <span className="rbadge">Repetición</span>}
+        </header>
         {youtubeId ? (
           <YouTubeVideo ref={video} youtubeId={youtubeId} startTime={startTime} className="player" {...handlers} />
         ) : (
@@ -134,7 +229,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
 
         {!ended && muted && (
           <button type="button" className="unmute" onClick={unmute}>
-            🔇 Toca para activar el sonido
+            🔇 Activar sonido
           </button>
         )}
 
@@ -145,14 +240,31 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
         )}
 
         {!ended && (
-          <ul className="comments" aria-live="polite" aria-label="Mensajes de la marca">
-            {shown.map((c) => (
-              <li key={`${c.t}-${c.text}`}>
-                <strong>{c.name}</strong>
-                <span className="badge">Marca</span> {c.text}
+          <ul className="comments" aria-live="polite" aria-label="Chat del live">
+            {feed.slice(-6).map((m) => (
+              <li key={m.id} className={`c-${m.kind}`}>
+                {m.kind === "join" ? (
+                  <span className="joined">{m.text}</span>
+                ) : (
+                  <>
+                    <strong>{m.name}</strong>
+                    {m.kind === "brand" && <span className="badge">Marca</span>} {m.text}
+                  </>
+                )}
               </li>
             ))}
           </ul>
+        )}
+
+        {!ended && (
+          <div className="livebar">
+            <button type="button" className="ctabtn" onClick={openCta}>{exp.cta.label}</button>
+            {exp.chat.enabled && (
+              <form className="chat" onSubmit={sendChat}>
+                <input name="msg" maxLength={200} placeholder={exp.chat.placeholder} aria-label="Escribe un comentario" autoComplete="off" />
+              </form>
+            )}
+          </div>
         )}
 
         {!ended && duration > 0 && (
@@ -162,30 +274,50 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
         )}
 
         {ended && (
-          <div className="end" role="dialog" aria-label="El video terminó">
-            <p>El video terminó</p>
-            <button type="button" className="replay" onClick={replay} aria-label="Repetir video">
-              <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">
-                <path fill="currentColor" d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" />
-              </svg>
-              Repetir
-            </button>
-            <Link href={storeHref} className="cta" onClick={() => track(slug, "store_click", time)}>
-              🛍 Visitar tienda
-            </Link>
+          <div className="end" role="dialog" aria-label={exp.end.title}>
+            <span className="hostav big" aria-hidden="true">{campaign.brand.slice(0, 1).toUpperCase()}</span>
+            <p>{exp.end.title}</p>
+            <p className="endbrand">{campaign.brand}</p>
+            <div className="endbtns">
+              <button type="button" className="eb primary" onClick={replay}>{exp.end.replayLabel}</button>
+              <button type="button" className="eb buy" onClick={openCta}>{exp.cta.label}</button>
+              {exp.end.storeUrl && (
+                <button type="button" className="eb" onClick={() => { track(slug, "store_click", time); setSheet({ kind: "url", url: exp.end.storeUrl, title: exp.end.storeLabel }); }}>
+                  {exp.end.storeLabel}
+                </button>
+              )}
+              {exp.end.notify.enabled && (
+                <button type="button" className="eb" onClick={() => setSheet({ kind: "notify" })}>{exp.end.notify.label}</button>
+              )}
+              {exp.end.visitUrl && (
+                <a className="eb" href={exp.end.visitUrl} target="_blank" rel="noopener noreferrer">{exp.end.visitLabel}</a>
+              )}
+            </div>
           </div>
         )}
       </div>
 
-      <footer className="productbar">
-        <div>
-          <p className="pname">{campaign.product.name}</p>
-          <p className="price">{formatCop(campaign.product.priceCop)}</p>
-        </div>
-        <Link href={storeHref} className="cta small" onClick={() => track(slug, "store_click", time)}>
-          Visitar tienda
-        </Link>
-      </footer>
+      {sheet?.kind === "form" && (
+        <Sheet title={campaign.product.name} onClose={() => setSheet(null)} aside={<span className="sheetprice">{formatCop(campaign.product.priceCop)}</span>}>
+          {campaign.product.description && <p className="sheetdesc">{campaign.product.description}</p>}
+          <OrderForm slug={slug} product={campaign.product.name} priceCop={campaign.product.priceCop} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} steps />
+        </Sheet>
+      )}
+      {sheet?.kind === "notify" && (
+        <Sheet title={exp.end.notify.label} onClose={() => setSheet(null)}>
+          <NotifyForm slug={slug} ask={exp.end.notify.ask} consent={exp.end.notify.consent} />
+        </Sheet>
+      )}
+      {sheet?.kind === "url" && (
+        <Sheet
+          title={sheet.title}
+          tall
+          onClose={() => setSheet(null)}
+          aside={<a className="sheetopen" href={sheet.url} target="_blank" rel="noopener noreferrer">Abrir ↗</a>}
+        >
+          <iframe className="sheetframe" src={sheet.url} title={sheet.title} referrerPolicy="strict-origin-when-cross-origin" />
+        </Sheet>
+      )}
     </main>
   );
 }

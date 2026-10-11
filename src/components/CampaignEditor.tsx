@@ -11,6 +11,7 @@ import {
   type DraftErrors,
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
+import type { Experience } from "@/lib/experience";
 
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
 
@@ -26,6 +27,31 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
 
   const set = <K extends keyof CampaignDraft>(k: K, v: CampaignDraft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setBrand = (k: keyof CampaignDraft["brand"], v: string) => setD((x) => ({ ...x, brand: { ...x.brand, [k]: v } }));
+  // Experiencia del live: actualiza una ruta ("joins.enabled", "end.notify.ask"…).
+  const setExp = (path: string, v: unknown) =>
+    setD((x) => {
+      const e = structuredClone(x.experience) as unknown as Record<string, unknown>;
+      const keys = path.split(".");
+      let o = e;
+      for (const k of keys.slice(0, -1)) o = o[k] as Record<string, unknown>;
+      o[keys[keys.length - 1]] = v;
+      return { ...x, experience: e as unknown as Experience };
+    });
+  const x = d.experience;
+  const txt = (label: string, path: string, value: string, opts: { hint?: string; errKey?: string; placeholder?: string } = {}) => (
+    <label>
+      {label}
+      <input value={value} placeholder={opts.placeholder} onChange={(e) => setExp(path, e.target.value)} />
+      {opts.hint && <small className="hint">{opts.hint}</small>}
+      {opts.errKey && err(opts.errKey)}
+    </label>
+  );
+  const chk = (label: string, path: string, value: boolean) => (
+    <label className="check">
+      <input type="checkbox" checked={value} onChange={(e) => setExp(path, e.target.checked)} />
+      {label}
+    </label>
+  );
   const setProduct = <K extends keyof CampaignDraft["product"]>(k: K, v: CampaignDraft["product"][K]) =>
     setD((x) => ({ ...x, product: { ...x.product, [k]: v } }));
 
@@ -191,11 +217,78 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
       </fieldset>
 
       <fieldset>
-        <legend>Comentarios de la marca</legend>
-        <p className="hint">Uno por línea: <code>0:12 Ana: ¡Bienvenidos!</code>. Se muestran con la etiqueta «Marca».</p>
+        <legend>Comentarios programados</legend>
+        <p className="hint">
+          Uno por línea. Marca: <code>0:12 Ana: ¡Bienvenidos!</code> (sale con la etiqueta «Marca»). Espectador:
+          <code>0:20 @Usuario #: ¿hay talla XL?</code> (el <code>@</code> lo marca como espectador y el <code>#</code> se cambia por un número).
+        </p>
         <textarea rows={8} value={commentsText} onChange={(e) => setCommentsText(e.target.value)} spellCheck={false} />
         {lineErrors.map((l) => <span key={l} className="err">{l}</span>)}
         {err("comments")}
+      </fieldset>
+
+
+      <fieldset>
+        <legend>Experiencia del live</legend>
+        {txt("Nombre de quien ve", "viewerName", x.viewerName, { hint: "El # se cambia por un número al azar: «Usuario 347»" })}
+        {txt("Quién saluda", "hostName", x.hostName, { placeholder: d.brand.name || "Nombre de la marca", hint: "Vacío = nombre de la marca" })}
+        {txt("Saludo automático", "greeting", x.greeting, { hint: "{usuario} = nombre de quien entra. Vacío = sin saludo" })}
+        {chk("Simular personas entrando al live", "joins.enabled", x.joins.enabled)}
+        {x.joins.enabled && (
+          <>
+            <label>
+              Cada cuántos segundos entra alguien (promedio)
+              <input type="number" min={3} max={120} value={x.joins.everySec} onChange={(e) => setExp("joins.everySec", Number(e.target.value))} />
+            </label>
+            {txt("Texto de entrada", "joins.text", x.joins.text, { hint: "Ej.: «{usuario} se unió»" })}
+            {chk("La tienda saluda a cada persona que entra", "joins.greet", x.joins.greet)}
+          </>
+        )}
+        {chk("Caja para escribir comentarios", "chat.enabled", x.chat.enabled)}
+        {chk("Mostrar etiqueta «Repetición»", "replayBadge", x.replayBadge)}
+        <p className="hint">⚠️ Las entradas y los comentarios de espectadores simulados son decisión de la marca (D-33, riesgo SIC asumido).</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Botón principal (abajo a la izquierda)</legend>
+        {txt("Texto del botón", "cta.label", x.cta.label)}
+        <label>
+          Al tocarlo abre
+          <select value={x.cta.action} onChange={(e) => setExp("cta.action", e.target.value)}>
+            <option value="form">Formulario de pedido (por pasos)</option>
+            <option value="url">Una página (enlace)</option>
+            <option value="whatsapp">WhatsApp de la marca</option>
+          </select>
+        </label>
+        {x.cta.action === "url" && txt("Enlace", "cta.url", x.cta.url, { placeholder: "https://…", errKey: "ctaUrl" })}
+      </fieldset>
+
+      <fieldset>
+        <legend>Pantalla final del live</legend>
+        {txt("Título", "end.title", x.end.title)}
+        {txt("Botón volver a ver", "end.replayLabel", x.end.replayLabel)}
+        {txt("Botón tienda: texto", "end.storeLabel", x.end.storeLabel)}
+        {txt("Botón tienda: enlace", "end.storeUrl", x.end.storeUrl, { placeholder: "https://…", hint: "Vacío = el botón no aparece", errKey: "storeUrl" })}
+        {txt("Botón visítanos: texto", "end.visitLabel", x.end.visitLabel)}
+        {txt("Botón visítanos: enlace", "end.visitUrl", x.end.visitUrl, { placeholder: "https://maps… o Instagram", hint: "Vacío = el botón no aparece", errKey: "visitUrl" })}
+        {chk("Botón «Avísame» (correo / WhatsApp para remarketing)", "end.notify.enabled", x.end.notify.enabled)}
+        {x.end.notify.enabled && (
+          <>
+            {txt("Texto del botón", "end.notify.label", x.end.notify.label)}
+            <label>
+              Pedir
+              <select value={x.end.notify.ask} onChange={(e) => setExp("end.notify.ask", e.target.value)}>
+                <option value="both">WhatsApp o correo</option>
+                <option value="whatsapp">Solo WhatsApp</option>
+                <option value="email">Solo correo</option>
+              </select>
+            </label>
+            <label>
+              Texto de autorización (Ley 1581)
+              <textarea rows={3} value={x.end.notify.consent} onChange={(e) => setExp("end.notify.consent", e.target.value)} />
+            </label>
+          </>
+        )}
       </fieldset>
 
       {message && <p className={message.ok ? "ok" : "err"} role="status">{message.text}</p>}

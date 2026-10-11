@@ -1,4 +1,5 @@
 // Datos de prueba del prototipo. Más adelante vendrán de la base de datos.
+import { defaultExperience, type Experience } from "./experience.ts";
 
 export type ScheduledComment = {
   /** Segundo del video en que aparece. */
@@ -6,6 +7,8 @@ export type ScheduledComment = {
   /** Nombre personalizado que muestra la marca. */
   name: string;
   text: string;
+  /** true = comentario de un espectador simulado (sin etiqueta "Marca"), D-33. */
+  viewer?: boolean;
 };
 
 export type Campaign = {
@@ -16,6 +19,7 @@ export type Campaign = {
   comments: ScheduledComment[];
   whatsapp: string; // formato internacional sin "+", ej. 573001234567
   options: { form: boolean; whatsapp: boolean };
+  experience: Experience;
 };
 
 const campaigns: Campaign[] = [
@@ -40,6 +44,7 @@ const campaigns: Campaign[] = [
     ],
     whatsapp: "570000000000",
     options: { form: true, whatsapp: true },
+    experience: defaultExperience(),
   },
 ];
 
