@@ -7,6 +7,8 @@ import type MuxPlayerElement from "@mux/mux-player";
 import { visibleComments, formatCop, type Campaign } from "@/lib/campaigns";
 import { track } from "@/lib/track";
 
+const HLS_CONFIG = { startLevel: 1, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_000_000, startFragPrefetch: true };
+
 export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const player = useRef<MuxPlayerElement>(null);
   const played = useRef(false);
@@ -27,16 +29,22 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     void el.play();
   }
 
-  const source = campaign.video.playbackId
-    ? { playbackId: campaign.video.playbackId }
-    : { src: campaign.video.src };
+  // La fuente se asigna en el navegador DESPUÉS de la configuración HLS: el motor se crea al recibir
+  // la fuente y debe nacer ya con el arranque rápido (calidad baja-media que sube sola según la red).
+  const { playbackId, src } = campaign.video;
+  useEffect(() => {
+    const el = player.current;
+    if (!el) return;
+    el._hlsConfig = HLS_CONFIG;
+    if (playbackId) el.playbackId = playbackId;
+    else el.src = src;
+  }, [playbackId, src]);
 
   return (
     <main className="live">
       <div className="stage">
         <MuxPlayer
           ref={player}
-          {...source}
           poster={campaign.video.poster}
           startTime={campaign.video.startTime}
           streamType="on-demand"
