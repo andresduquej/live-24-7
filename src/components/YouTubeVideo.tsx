@@ -2,7 +2,7 @@
 // Video de YouTube con la interfaz propia (D-32). El iframe se agranda y se recorta para que
 // el título y el logo de YouTube queden fuera de la vista; el comprador nunca lo toca
 // (pointer-events: none). El final se corta 1 s antes para que no aparezcan videos sugeridos.
-import { useEffect, useRef, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 
 export type PlayerHandle = {
   play(): Promise<void> | void;
@@ -66,6 +66,8 @@ export default function YouTubeVideo(props: {
   onEnded?: Handler;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  // Portada propia encima hasta 1,2 s después de arrancar: tapa el ícono ⏸ y la carga de YouTube.
+  const [veil, setVeil] = useState(true);
   const cb = useRef(props);
   cb.current = props;
 
@@ -135,6 +137,7 @@ export default function YouTubeVideo(props: {
           },
           onStateChange: (e: { data: number }) => {
             if (e.data === 1) {
+              setTimeout(() => setVeil(false), 1200);
               try {
                 player!.unloadModule?.("captions");
               } catch {}
@@ -171,6 +174,13 @@ export default function YouTubeVideo(props: {
   return (
     <div className={`ytwrap ${props.className ?? ""}`} onClick={props.onClick}>
       <div className="ytframe" ref={host} />
+      {veil && (
+        <div
+          className="ytveil"
+          style={{ backgroundImage: `url(https://i.ytimg.com/vi/${props.youtubeId}/hqdefault.jpg)` }}
+          aria-hidden="true"
+        />
+      )}
     </div>
   );
 }
