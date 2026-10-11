@@ -84,6 +84,7 @@ export function orderWhatsappText(code: string, o: OrderInput, q: Quote | number
   if (items.some((it) => it.size || it.color)) lines.push(`*Tallas / colores:*`, itemsText(items));
   lines.push(`*Subtotal:* ${cop(quote.subtotalCop)}`);
   if (quote.discountCop > 0) lines.push(`*Descuento:* − ${cop(quote.discountCop)}`);
+  if ((quote.extrasCop ?? 0) > 0) lines.push(`*Tallas especiales:* + ${cop(quote.extrasCop!)}`);
   if (extra.upsell) lines.push(`*Adicional:* ${extra.upsell.name} + ${cop(extra.upsell.cop)}`);
   lines.push(`*Total:* ${cop(extra.totalCop ?? quote.totalCop)}`, `*Pago:* contra entrega`, ``);
   lines.push(

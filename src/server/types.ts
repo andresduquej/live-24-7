@@ -46,6 +46,7 @@ export type NewOrder = OrderInput & {
   quantity?: number;
   items?: OrderItem[];
   discountCop?: number;
+  extrasCop?: number;
   totalCop?: number;
   upsellName?: string | null;
   upsellCop?: number;
@@ -57,6 +58,7 @@ export type StoredOrder = NewOrder & {
   quantity: number;
   items: OrderItem[];
   discountCop: number;
+  extrasCop: number;
   totalCop: number;
   id: string;
   status: OrderStatus;

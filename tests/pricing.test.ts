@@ -60,3 +60,18 @@ test("A-009 R3-03: paquetes incoherentes (monotonía y etiqueta)", () => {
   // normalizeOptions descarta los incoherentes en vez de ofrecerlos
   assert.deepEqual(normalizeOptions({ tiers: [t(3, 45000), t(6, 140000)] }, 23000).tiers.map((x) => x.qty), [3]);
 });
+
+test("D-45: recargo por talla — editor, normalización y total", async () => {
+  const { parseSizes, formatSizes, normalizeOptions, quote, withExtras } = await import("../src/lib/pricing.ts");
+  const p = parseSizes("S, M, L, XL, XXL +5000, XXXL +8.000");
+  assert.deepEqual(p.sizes, ["S", "M", "L", "XL", "XXL", "XXXL"]);
+  assert.deepEqual(p.sizeExtra, { XXL: 5000, XXXL: 8000 });
+  assert.deepEqual(p.errors, []);
+  assert.ok(parseSizes("XXL +5k").errors.length);
+  const o = normalizeOptions({ sizes: p.sizes, sizeExtra: { ...p.sizeExtra, Z: 99, S: -1 }, tiers: [{ qty: 3, totalCop: 60000 }] }, 23000);
+  assert.deepEqual(o.sizeExtra, { XXL: 5000, XXXL: 8000 }); // solo tallas existentes y montos válidos
+  assert.equal(formatSizes(o), "S, M, L, XL, XXL +5000, XXXL +8000");
+  const q = withExtras(quote(o, 23000, 3)!, o, [{ size: "S", color: "" }, { size: "XXL", color: "" }, { size: "XXXL", color: "" }]);
+  assert.equal(q.extrasCop, 13000);
+  assert.equal(q.totalCop, 73000);
+});

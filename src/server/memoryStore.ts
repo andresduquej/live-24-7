@@ -83,11 +83,11 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
     async createOrder(order: NewOrder) {
       const existing = orders.find((o) => o.requestId === order.requestId);
       if (existing) return { order: existing, created: false };
-      const quantity = order.quantity ?? 1, discountCop = order.discountCop ?? 0;
+      const quantity = order.quantity ?? 1, discountCop = order.discountCop ?? 0, extrasCop = order.extrasCop ?? 0;
       const stored: StoredOrder = {
         upsellName: null, upsellCop: 0,
-        ...order, quantity, items: order.items ?? [], discountCop,
-        totalCop: order.totalCop ?? order.priceCop * quantity - discountCop,
+        ...order, quantity, items: order.items ?? [], discountCop, extrasCop,
+        totalCop: order.totalCop ?? order.priceCop * quantity - discountCop + extrasCop,
         id: randomUUID(), status: "capturado", createdAt: new Date().toISOString(),
       };
       orders.push(stored);

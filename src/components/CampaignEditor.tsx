@@ -12,7 +12,7 @@ import {
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
 import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, TEMPLATES, TEMPLATE_KEYS, type Experience, type TemplateKey } from "@/lib/experience";
-import { formatTiers, parseTiers, splitList, validateOptions } from "@/lib/pricing";
+import { formatSizes, formatTiers, parseSizes, parseTiers, splitList, validateOptions } from "@/lib/pricing";
 
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
 
@@ -20,7 +20,7 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
   const [d, setD] = useState<CampaignDraft>(initial);
   const [commentsText, setCommentsText] = useState(formatComments(initial.comments));
   // Variantes y paquetes como texto editable; se convierten al guardar.
-  const [sizesText, setSizesText] = useState(initial.product.options.sizes.join(", "));
+  const [sizesText, setSizesText] = useState(formatSizes(initial.product.options));
   const [colorsText, setColorsText] = useState(initial.product.options.colors.join(", "));
   const [tiersText, setTiersText] = useState(formatTiers(initial.product.options.tiers));
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -78,11 +78,12 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
     const parsed = parseComments(commentsText);
     const tiers = parseTiers(tiersText);
     setLineErrors([...parsed.errors, ...tiers.errors]);
-    const options = { sizes: splitList(sizesText), colors: splitList(colorsText), tiers: tiers.tiers };
+    const sz = parseSizes(sizesText);
+    const options = { sizes: sz.sizes, sizeExtra: sz.sizeExtra, colors: splitList(colorsText), tiers: tiers.tiers };
     const draft = { ...d, product: { ...d.product, options }, comments: parsed.comments };
     const optErr = validateOptions(options, d.product.priceCop);
-    if (optErr || tiers.errors.length) {
-      setErrors({ productOptions: optErr ?? tiers.errors[0] });
+    if (optErr || tiers.errors.length || sz.errors.length) {
+      setErrors({ productOptions: optErr ?? tiers.errors[0] ?? sz.errors[0] });
       setMessage({ ok: false, text: "Revisa los paquetes del producto." });
       return;
     }
@@ -200,8 +201,8 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
           Producto disponible
         </label>
         <label>
-          Tallas <small>(separadas por coma; vacío = sin tallas)</small>
-          <input value={sizesText} onChange={(e) => setSizesText(e.target.value)} placeholder="SM, LXL" />
+          Tallas <small>(separadas por coma; «XXL +5000» = esa talla cuesta $5.000 más por unidad)</small>
+          <input value={sizesText} onChange={(e) => setSizesText(e.target.value)} placeholder="S, M, L, XL, XXL +5000, XXXL +8000" />
         </label>
         <label>
           Colores <small>(separados por coma; vacío = sin colores)</small>

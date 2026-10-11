@@ -6,7 +6,7 @@
 import { newRequestId } from "@/lib/uuid";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DIVIPOLA, municipioOptions, normalizeOrder, orderWhatsappText, validateOrder, whatsappLink, type OrderErrors, type OrderInput } from "@/lib/order";
-import { emptyOptions, packChoices, quote, validateItems, type OrderItem, type ProductOptions, type Quote } from "@/lib/pricing";
+import { emptyOptions, packChoices, quote, sizeExtraOf, validateItems, withExtras, type OrderItem, type ProductOptions, type Quote } from "@/lib/pricing";
 import { defaultForm, type FieldKey, type FormDesign } from "@/lib/experience";
 import { designStyle } from "@/lib/formStyle";
 import { formatCop } from "@/lib/campaigns";
@@ -26,6 +26,8 @@ type Props = {
   design?: FormDesign;
   storeUrl?: string;
   storeLabel?: string;
+  /** Dentro del live: las gracias se muestran en la misma ventana y al cerrar se sigue viendo el video. */
+  onDone?: () => void;
 };
 
 type Errors = OrderErrors & { items?: string; qty?: string; consent?: string };
@@ -72,6 +74,7 @@ function Totals({ q }: { q: Quote }) {
     <dl className="co-totals">
       <div><dt>Subtotal · {q.qty} {q.qty === 1 ? "unidad" : "unidades"}</dt><dd>{formatCop(q.subtotalCop)}</dd></div>
       {q.discountCop > 0 && <div className="disc"><dt>Descuento del pack</dt><dd>− {formatCop(q.discountCop)}</dd></div>}
+      {(q.extrasCop ?? 0) > 0 && <div><dt>Tallas especiales</dt><dd>+ {formatCop(q.extrasCop!)}</dd></div>}
       <div className="ship"><dt>Envío</dt><dd>Pagas al recibir</dd></div>
       <div className="tot"><dt>Total</dt><dd>{formatCop(q.totalCop)}</dd></div>
     </dl>
@@ -123,6 +126,7 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
         {data.items.some((it) => it.size || it.color) && (
           <div className="r-items">{data.items.map((it, i) => <span key={i} className="chip sm">{[it.size, it.color].filter(Boolean).join(" · ")}</span>)}</div>
         )}
+        {(data.q.extrasCop ?? 0) > 0 && <div className="r-row"><span>Tallas especiales</span><span>+ {formatCop(data.q.extrasCop!)}</span></div>}
         {data.upsell && <div className="r-row up"><span>+ {data.upsell.name}</span><span>{formatCop(data.upsell.cop)}</span></div>}
         <div className="r-row"><span><Icon d={I.truck} size={15} /> Entrega en</span><span>{data.order.municipio}</span></div>
         <div className="r-total"><span>Total a pagar al recibir</span><strong>{formatCop(total)}</strong></div>
@@ -138,12 +142,12 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
   );
 }
 
-export default function OrderForm({ slug, brand, product, description, priceCop = 0, options = emptyOptions(), whatsapp, showForm, showWhatsapp, design = defaultForm(), storeUrl, storeLabel }: Props) {
+export default function OrderForm({ slug, brand, product, description, priceCop = 0, options = emptyOptions(), whatsapp, showForm, showWhatsapp, design = defaultForm(), storeUrl, storeLabel, onDone }: Props) {
   const choices = packChoices(options, priceCop);
   const hasPick = options.tiers.length > 0 || options.sizes.length > 0 || options.colors.length > 0;
   const [qty, setQty] = useState(1);
   const [items, setItems] = useState<OrderItem[]>([{ size: "", color: "" }]);
-  const q = quote(options, priceCop, qty) ?? choices[0];
+  const q = withExtras(quote(options, priceCop, qty) ?? choices[0], options, items); // + recargos por talla (D-45)
   const F = design.fields;
   const U = design.upsell;
   const steps = design.flow === "steps" && hasPick;
@@ -199,7 +203,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
     try {
       sessionStorage.setItem(thanksKey(slug), JSON.stringify(d));
     } catch {}
-    if (design.flow === "steps") {
+    if (design.flow === "steps" && !onDone) {
       window.location.assign(`/v/${slug}/gracias`);
     } else {
       firePurchase(d);
@@ -301,7 +305,10 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
 
   return (
     <section className="co" style={designStyle(design)} ref={rootRef}>
-      {phase === "done" && placed && (
+      {phase === "done" && placed && onDone && (
+        <ThanksCard data={placed} brand={brand} design={design} whatsapp={whatsapp} showWhatsapp={showWhatsapp && design.thanks.showWhatsapp} slug={slug} storeUrl={storeUrl} storeLabel={storeLabel} onClose={onDone} />
+      )}
+      {phase === "done" && placed && !onDone && (
         <div className="co-modal" role="dialog" aria-modal="true" aria-label={design.thanks.title}>
           <div className="co-modal-card">
             <ThanksCard data={placed} brand={brand} design={design} whatsapp={whatsapp} showWhatsapp={showWhatsapp && design.thanks.showWhatsapp} slug={slug} storeUrl={storeUrl} storeLabel={storeLabel} onClose={() => window.location.reload()} />
@@ -379,7 +386,10 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
                       {options.sizes.length > 0 && (
                         <div className="u-chips" role="radiogroup" aria-label={`Talla unidad ${i + 1}`}>
                           {options.sizes.map((s) => (
-                            <button type="button" key={s} role="radio" aria-checked={it.size === s} className={`chip${it.size === s ? " on" : ""}`} onClick={() => setItem(i, "size", s)}>{s}</button>
+                            <button type="button" key={s} role="radio" aria-checked={it.size === s} className={`chip${it.size === s ? " on" : ""}`} onClick={() => setItem(i, "size", s)}>
+                              {s}
+                              {sizeExtraOf(options, s) > 0 && <small className="chip-extra">+{(sizeExtraOf(options, s) / 1000).toLocaleString("es-CO")} mil</small>}
+                            </button>
                           ))}
                         </div>
                       )}

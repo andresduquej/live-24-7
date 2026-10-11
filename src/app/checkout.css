@@ -12,6 +12,7 @@
 .co-steps li{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;font-size:11px;font-weight:600;color:var(--mut)}
 .co-steps li:not(:first-child)::before{content:"";position:absolute;top:13px;left:calc(-50% + 18px);right:calc(50% + 18px);height:3px;border-radius:3px;background:var(--line)}
 .co-steps li.done:not(:first-child)::before,.co-steps li.now:not(:first-child)::before{background:var(--p)}
+.co-steps li.done,.co-steps li.now{margin:0}
 .co-steps .dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:var(--soft);border:2px solid var(--line);color:var(--mut);transition:.25s}
 .co-steps li.now .dot{background:var(--p);border-color:var(--p);color:var(--pt);box-shadow:0 0 0 5px color-mix(in srgb,var(--p) 18%,transparent)}
 .co-steps li.done .dot{background:var(--p);border-color:var(--p);color:var(--pt)}
@@ -52,10 +53,12 @@
 
 /* Tallas y colores por unidad */
 .co-units{display:flex;flex-direction:column;gap:8px}
-.co-unit{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;padding:10px 12px;border-radius:var(--r);background:var(--soft);border:1px solid var(--line)}
-.u-n{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);grid-row:span 2}
+.co-unit{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--r);background:var(--soft);border:1px solid var(--line)}
+.u-n{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
 .u-chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1.5px solid var(--line);background:var(--bg);color:var(--tx);border-radius:999px;padding:7px 14px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;transition:.15s;min-height:36px}
+.chip-extra{display:block;font-size:10px;font-weight:700;opacity:.75;margin-top:-1px;line-height:1}
+.chip:has(.chip-extra){padding-top:4px;padding-bottom:4px}
 .chip.on{background:var(--p);border-color:var(--p);color:var(--pt)}
 .chip.sm{padding:3px 9px;font-size:12px;min-height:0;cursor:default}
 .co-unit select{width:100%;font:inherit;font-size:14px;padding:9px 10px;border-radius:calc(var(--r)*.7);border:1.5px solid var(--line);background:var(--bg);color:var(--tx);min-height:40px}
@@ -169,6 +172,10 @@
 .co-topbar{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:4px 0 12px}
 .co-topbar a{color:inherit;opacity:.7;text-decoration:none}
 .sheetsafe{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,#16a34a 12%,var(--lv-bg,#fff));color:#15803d;white-space:nowrap}
-.sheet.tall .sheetbody:has(.co){padding:4px 16px 0}
+.sheetbody:has(.co){padding:4px 16px 0}
+/* En el live el pedido es una ventana sobre el video: el video sigue sonando y se ve arriba. */
+.sheet:has(.co){max-height:80dvh;height:80dvh}
+.sheetwrap:has(.co) .sheetbg{background:linear-gradient(to bottom,rgba(0,0,0,.05),rgba(0,0,0,.4))}
+.sheetbody .co-thanks{padding-bottom:16px}
 
 @media (prefers-reduced-motion:reduce){.co *,.co-modal,.co-modal-card{animation:none!important;transition:none!important}}

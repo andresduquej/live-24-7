@@ -2,9 +2,11 @@
 // El precio SIEMPRE lo calcula el servidor con quote(); el navegador solo elige paquete y variantes.
 
 export type PackTier = { qty: number; totalCop: number; label: string };
-export type ProductOptions = { sizes: string[]; colors: string[]; tiers: PackTier[] };
+/** sizeExtra: recargo por unidad según la talla (p. ej. { XXL: 5000 }) — D-45. */
+export type ProductOptions = { sizes: string[]; colors: string[]; tiers: PackTier[]; sizeExtra?: Record<string, number> };
+export const MAX_SIZE_EXTRA = 1_000_000;
 export type OrderItem = { size: string; color: string };
-export type Quote = { qty: number; unitCop: number; subtotalCop: number; discountCop: number; totalCop: number; label: string };
+export type Quote = { qty: number; unitCop: number; subtotalCop: number; discountCop: number; totalCop: number; label: string; extrasCop?: number };
 
 export const MAX_QTY = 20;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
@@ -23,7 +25,7 @@ function list(v: unknown, maxItems: number, maxLen: number): string[] {
 }
 
 export function emptyOptions(): ProductOptions {
-  return { sizes: [], colors: [], tiers: [] };
+  return { sizes: [], colors: [], tiers: [], sizeExtra: {} };
 }
 
 /** Normaliza lo que llega de la base o del editor: sin duplicados, límites y paquetes coherentes con el precio. */
@@ -45,8 +47,45 @@ export function normalizeOptions(raw: unknown, unitCop: number): ProductOptions 
   // Solo se ofrecen paquetes coherentes (A-009 R3-01/R3-03); el editor avisa con validateOptions.
   const ok: PackTier[] = [];
   for (const t of tiers) if (!tierProblem(t, ok[ok.length - 1], unitCop)) ok.push(t);
-  return { sizes: list(r.sizes, 12, 20), colors: list(r.colors, 20, 24), tiers: ok };
+  const sizes = list(r.sizes, 12, 20);
+  const rawExtra = r.sizeExtra && typeof r.sizeExtra === "object" && !Array.isArray(r.sizeExtra) ? (r.sizeExtra as Record<string, unknown>) : {};
+  const sizeExtra: Record<string, number> = {};
+  for (const sz of sizes) {
+    const v = Number(rawExtra[sz]);
+    if (Number.isInteger(v) && v > 0 && v <= MAX_SIZE_EXTRA) sizeExtra[sz] = v;
+  }
+  return { sizes, colors: list(r.colors, 20, 24), tiers: ok, sizeExtra };
 }
+
+/** Recargo de una talla (0 si no tiene). */
+export const sizeExtraOf = (o: ProductOptions, size: string) => o.sizeExtra?.[size] ?? 0;
+
+/** Suma los recargos de talla de las unidades elegidas al precio del paquete (D-45). */
+export function withExtras(q: Quote, o: ProductOptions, items: OrderItem[]): Quote {
+  const extras = items.slice(0, q.qty).reduce((a, it) => a + sizeExtraOf(o, it.size), 0);
+  return { ...q, extrasCop: extras, totalCop: q.totalCop + extras };
+}
+
+/** Editor: "S, M, XXL +5000, XXXL +8.000" → tallas y recargos. */
+export function parseSizes(text: string): { sizes: string[]; sizeExtra: Record<string, number>; errors: string[] } {
+  const sizes: string[] = [];
+  const sizeExtra: Record<string, number> = {};
+  const errors: string[] = [];
+  for (const part of splitList(text)) {
+    const m = /^(.+?)\s*\+\s*\$?\s*(\d{1,3}(?:\.\d{3})+|\d+)$/.exec(part);
+    const name = (m ? m[1] : part).trim();
+    if (!name) continue;
+    sizes.push(name);
+    if (m) {
+      const v = Number(m[2].replace(/\./g, ""));
+      if (v > 0 && v <= MAX_SIZE_EXTRA) sizeExtra[name] = v;
+      else errors.push(`Talla ${name}: recargo no válido`);
+    } else if (/\+/.test(part)) errors.push(`Talla «${part}»: usa «XXL +5000»`);
+  }
+  return { sizes, sizeExtra, errors };
+}
+
+export const formatSizes = (o: ProductOptions) => o.sizes.map((s) => (o.sizeExtra?.[s] ? `${s} +${o.sizeExtra[s]}` : s)).join(", ");
 
 /** Descuento máximo de un paquete frente a las unidades sueltas (A-009 R3-01): evita precios mal escritos. */
 export const MAX_DISCOUNT = 0.7;
@@ -102,8 +141,13 @@ export function validateItems(o: ProductOptions, qty: number, raw: unknown): { i
   return { items, error: null };
 }
 
-export function itemsText(items: OrderItem[]): string {
-  return items.map((it, i) => `${i + 1}) ${[it.size, it.color].filter(Boolean).join(" · ")}`).join("\n");
+export function itemsText(items: OrderItem[], o?: ProductOptions): string {
+  return items
+    .map((it, i) => {
+      const extra = o ? sizeExtraOf(o, it.size) : 0;
+      return `${i + 1}) ${[it.size, it.color].filter(Boolean).join(" · ")}${extra ? ` (+$ ${extra.toLocaleString("es-CO")})` : ""}`;
+    })
+    .join("\n");
 }
 
 // ── Editor: texto ↔ opciones ──────────────────────────────────────────────
