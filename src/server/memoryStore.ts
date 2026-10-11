@@ -101,7 +101,8 @@ export function createMemoryStore(): Store & { events: NewEvent[] } {
     },
     async campaignMetrics(since: Date): Promise<CampaignMetrics[]> {
       const t0 = since.getTime();
-      const recent = events.filter((e) => e.at >= t0);
+      const opened = new Set(events.filter((e) => e.at >= t0 && e.type === "view").map((e) => `${e.campaignId}|${e.sessionId}`));
+      const recent = events.filter((e) => e.at >= t0 && opened.has(`${e.campaignId}|${e.sessionId}`));
       const uniq = (id: string, type: string) =>
         new Set(recent.filter((e) => e.campaignId === id && e.type === type).map((e) => e.sessionId)).size;
       return drafts

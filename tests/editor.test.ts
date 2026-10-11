@@ -115,3 +115,14 @@ test("BD: guardado atómico, edición, comentarios reemplazados y enlace repetid
 test("control C1 (U+0085) se rechaza igual que en Postgres (A-004)", () => {
   assert.ok(validateDraft({ ...valid(), comments: [{ t: 1, name: "A", text: "x\u0085y" }] }).comments);
 });
+
+test("limpieza de datos de prueba del editor (A-006 A6-11)", opts, async () => {
+  const { execFileSync } = await import("node:child_process");
+  execFileSync("docker", ["exec", "-i", "live247-pg", "psql", "-U", "postgres", "-q", "-v", "ON_ERROR_STOP=1"], {
+    input: `delete from campaigns c using brands b where b.id = c.brand_id and b.name = 'Tienda X'
+              and not exists (select 1 from orders o where o.campaign_id = c.id);
+            delete from products p using brands b where b.id = p.brand_id and b.name = 'Tienda X'
+              and not exists (select 1 from campaigns c where c.product_id = p.id);
+            delete from brands b where b.name = 'Tienda X' and not exists (select 1 from campaigns c where c.brand_id = b.id);`,
+  });
+});

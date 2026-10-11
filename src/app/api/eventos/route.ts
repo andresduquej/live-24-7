@@ -31,20 +31,23 @@ export async function POST(req: Request) {
     const ip = hashIp(clientIp(req));
     if (!allow("ev:" + ip, 300, 10 * 60_000)) return res;
 
+    // Primero la campaña: un slug inventado no gasta el cupo de sesiones (A-006 A6-05).
+    const id = await campaignId(b.slug);
+    if (!id) return res;
+
     let sessionId = readEventSession((await cookies()).get(EVENT_COOKIE)?.value);
     if (!sessionId) {
       if (type !== "view" || !allow("evsess:" + ip, 60, 10 * 60_000)) return res;
       const s = issueEventSession();
       sessionId = s.id;
-      const secure = isHttps(req) || process.env.NODE_ENV === "production";
+      // Secure en HTTPS o con origen https configurado; en http local no (A-006 A6-06).
+      const secure = isHttps(req) || (process.env.APP_ORIGIN ?? "").startsWith("https://");
       res.headers.append(
         "set-cookie",
         `${EVENT_COOKIE}=${s.token}; Path=/api/eventos; HttpOnly; SameSite=Lax; Max-Age=${EVENT_SESSION_SECONDS}` + (secure ? "; Secure" : ""),
       );
     }
 
-    const id = await campaignId(b.slug);
-    if (!id) return res;
     const at = typeof b.at === "number" && Number.isFinite(b.at) && b.at >= 0 ? Math.min(Math.floor(b.at), 86_400) : null;
     // 'watch' = segundos vistos desde el último envío: 1–60, si no, se descarta.
     if (type === "watch" && (at === null || at < 1 || at > 60)) return res;

@@ -105,7 +105,7 @@ export default async function Metrics({ searchParams }: { searchParams: Promise<
           </a>
         ))}
       </nav>
-      <p className="hint">Sesiones únicas del navegador en cada paso (datos con hasta 1 minuto de retraso). Los comentarios programados de la marca no cuentan como actividad.</p>
+      <p className="hint">Navegadores únicos (sesión de 12 h) que abrieron cada campaña, en cada paso. Datos con hasta 1 minuto de retraso. Los comentarios programados de la marca no cuentan como actividad.</p>
       {list.length > 1 && (
         <section className="metric">
           <h2>Todas las campañas <small>(suma de sesiones por campaña)</small></h2>

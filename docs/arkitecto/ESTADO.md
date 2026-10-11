@@ -81,3 +81,7 @@ Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segme
 | Página /admin/metricas (24 h / 7 / 30 / 90 días, total + por campaña) | ✅ | navegador 360 px, sin desborde |
 | Migración 20261011000002 + down | ✅ | down → up probado; anon sin EXECUTE |
 | Pruebas | ✅ 39/39 | `npm test` con integración |
+
+### Cierre de la fase de métricas · auditorías A-005 y A-006
+- ✅ Fase cerrada: 41/41 pruebas, compilación 9/9, recorrido real en Chrome, A-005 (1 alta) y A-006 evaluadas y corregidas.
+- Riesgo residual aceptado: inflar métricas sigue siendo posible de forma limitada con muchas IP reales (60 sesiones por IP cada 10 min; minutos con tope de tiempo real).

@@ -26,6 +26,7 @@ returns table (
 language sql stable set search_path = public as $$
   with s as (
     select e.campaign_id, e.session_id,
+           bool_or(e.type = 'view')        as v,
            bool_or(e.type = 'play')        as p,
            bool_or(e.type = 'ended')       as f,
            bool_or(e.type = 'store_click') as t,
@@ -44,7 +45,7 @@ language sql stable set search_path = public as $$
            count(*) filter (where t)                               as clic_tienda,
            count(*) filter (where fo)                              as formularios,
            count(*) filter (where w)                               as clic_whatsapp
-      from s group by campaign_id
+      from s where v group by campaign_id   -- solo sesiones que abrieron ESTA campaña (A-006 A6-04)
   ), od as (
     select o.campaign_id, count(*) as pedidos from orders o
      where o.created_at >= p_since and o.deleted_at is null group by o.campaign_id
