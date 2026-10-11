@@ -1,6 +1,6 @@
 // Implementación sobre la API REST de Supabase (PostgREST) con la secret key.
 // Solo se usa en el servidor. Sin dependencias: fetch nativo.
-import { SlugTakenError } from "./types.ts";
+import { InvalidDataError, NotFoundError, SlugTakenError } from "./types.ts";
 import type { CampaignDraft, CampaignStatus, CampaignSummary } from "../lib/campaignDraft.ts";
 import type {
   NewEvent,
@@ -240,6 +240,12 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       };
       const res = await call("rpc/save_campaign", { method: "POST", body: JSON.stringify({ p }) });
       if (res.status === 409) throw new SlugTakenError("enlace en uso");
+      if (!res.ok) {
+        // PostgREST devuelve el código SQL en el cuerpo; P0002 = no existe, clase 22/23 = datos no válidos.
+        const code = String(((await res.clone().json().catch(() => ({}))) as Row).code ?? "");
+        if (res.status === 404 || code === "P0002") throw new NotFoundError("no existe");
+        if (res.status === 400 || /^2[23]/.test(code)) throw new InvalidDataError("datos rechazados por la base");
+      }
       return String(await json<string>(res, "guardar campaña"));
     },
   };

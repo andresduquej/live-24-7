@@ -1,5 +1,5 @@
 // Acceso del operador: contraseña con scrypt y sesión firmada con HMAC. Solo servidor.
-import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: string, len: number, opts: object) => Promise<Buffer>;
@@ -23,31 +23,49 @@ export async function verifyPassword(password: string, stored: string | undefine
   return want.length === got.length && timingSafeEqual(got, want);
 }
 
+// Sesiones cerradas con "Salir": se rechazan hasta que vencen. En memoria (una instancia);
+// para expulsar en todas: cambiar SESSION_EPOCH o la contraseña (A-003 A3-03).
+// En globalThis: Next carga este módulo por separado para páginas y para rutas API.
+const g = globalThis as unknown as { __lvRevoked?: Map<string, number> };
+const revoked = (g.__lvRevoked ??= new Map<string, number>());
+export function revokeSession(token: string | undefined, now = Date.now()) {
+  if (!token) return;
+  for (const [t, exp] of revoked) if (exp < now) revoked.delete(t);
+  revoked.set(token, now + SESSION_SECONDS * 1000);
+}
+
 function sign(payload: string, secret: string): string {
   return createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
-export function createSession(secret: string, now = Date.now()): string {
-  const payload = `admin.${now + SESSION_SECONDS * 1000}.${randomBytes(8).toString("hex")}`;
+export function createSession(secret: string, generation = "0", now = Date.now()): string {
+  const payload = `admin.${now + SESSION_SECONDS * 1000}.${generation}.${randomBytes(8).toString("hex")}`;
   return `${payload}.${sign(payload, secret)}`;
 }
 
-export function verifySession(token: string | undefined, secret: string | undefined, now = Date.now()): boolean {
-  if (!token || !secret || secret.length < 32) return false;
+export function verifySession(
+  token: string | undefined,
+  secret: string | undefined,
+  now = Date.now(),
+  generation = "0",
+): boolean {
+  if (!token || !secret || secret.length < 32 || revoked.has(token)) return false;
   const i = token.lastIndexOf(".");
   if (i < 0) return false;
   const payload = token.slice(0, i);
   const mac = Buffer.from(token.slice(i + 1));
   const want = Buffer.from(sign(payload, secret));
   if (mac.length !== want.length || !timingSafeEqual(mac, want)) return false;
-  const [role, exp] = payload.split(".");
-  return role === "admin" && Number(exp) > now;
+  const [role, exp, gen] = payload.split(".");
+  return role === "admin" && Number(exp) > now && gen === generation;
 }
 
 export function adminConfig() {
   const hash = process.env.ADMIN_PASSWORD_HASH;
   const secret = process.env.ADMIN_SESSION_SECRET;
-  return { enabled: Boolean(hash && secret && secret.length >= 32), hash, secret };
+  // Generación: cambia si cambia la contraseña o SESSION_EPOCH → todas las sesiones anteriores dejan de valer.
+  const generation = createHash("sha256").update(`${hash ?? ""}|${process.env.SESSION_EPOCH ?? "0"}`).digest("hex").slice(0, 12);
+  return { enabled: Boolean(hash && secret && secret.length >= 32), hash, secret, generation };
 }
 
 /**

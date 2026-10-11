@@ -18,3 +18,4 @@
 | P-20 | Revocación de sesión del panel (época en BD) — A-001 H-13. | Seguridad | Arkitecto |
 | P-21 | Confirmar plazos de conservación (intentos 1 d, eventos 180 d, anonimizar pedidos cerrados a 365 d) y programar `purge_old_data()` a diario. | A7 / Ley 1581 | Andrés → Arkitecto |
 | P-22 | Al desplegar: `TRUSTED_PROXY=vercel`, `APP_ORIGIN=https://live.andresduquelabs.com`, `IP_HASH_SALT`. | Seguridad | Arkitecto |
+| P-23 | Antes de producción: tope de login persistente (BD) y revocación de sesiones compartida entre instancias (A3-10, A3-03) | Arkitecto | ⏳ |

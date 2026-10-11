@@ -21,6 +21,29 @@ export function allow(key: string, max = 5, windowMs = 10 * 60_000, now = Date.n
   return ok;
 }
 
+function bucketOf(key: string) {
+  const sep = key.indexOf(":");
+  const purpose = sep > 0 ? key.slice(0, sep) : "default";
+  let hits = buckets.get(purpose);
+  if (!hits) buckets.set(purpose, (hits = new Map()));
+  return hits;
+}
+
+/** ¿Está la clave en el tope? No registra nada. */
+export function isLimited(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  return (bucketOf(key).get(key) ?? []).filter((t) => now - t < windowMs).length >= max;
+}
+
+/** Registra un evento (p. ej. un fallo de login) sin comprobar el tope. */
+export function record(key: string, windowMs: number, now = Date.now()) {
+  const hits = bucketOf(key);
+  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  recent.push(now);
+  hits.delete(key);
+  hits.set(key, recent);
+  while (hits.size > MAX_KEYS) hits.delete(hits.keys().next().value as string);
+}
+
 /** Solo para pruebas. */
 export function _resetLimits() {
   buckets.clear();

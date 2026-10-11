@@ -54,3 +54,5 @@ export interface Store {
 }
 
 export class SlugTakenError extends Error {}
+export class NotFoundError extends Error {}
+export class InvalidDataError extends Error {}

@@ -13,7 +13,7 @@ import {
 } from "../src/lib/campaignDraft.ts";
 import { createMemoryStore } from "../src/server/memoryStore.ts";
 import { createSupabaseStore } from "../src/server/supabaseStore.ts";
-import { SlugTakenError } from "../src/server/types.ts";
+import { NotFoundError, SlugTakenError } from "../src/server/types.ts";
 
 test("tiempos m:ss y h:mm:ss", () => {
   assert.equal(parseTime("45"), 45);
@@ -61,6 +61,11 @@ test("validación: borrador válido y errores claros", () => {
   assert.ok(validateDraft({ ...valid(), posterUrl: "https://evil.test/p.jpg" }).posterUrl);
   assert.deepEqual(validateDraft({ ...valid(), posterUrl: "https://image.mux.com/abc/thumbnail.webp" }), {});
   assert.ok(validateDraft({ ...valid(), showForm: false, showWhatsapp: false }).showForm);
+  // A-003 A3-05/A3-06: comentarios vacíos, con saltos de línea o tiempos fuera de rango
+  assert.ok(validateDraft({ ...valid(), comments: [{ t: 1, name: " ", text: "x" }] }).comments);
+  assert.ok(validateDraft({ ...valid(), comments: [{ t: 1, name: "A", text: "l1\nl2" }] }).comments);
+  assert.ok(validateDraft({ ...valid(), comments: [{ t: 90_000, name: "A", text: "x" }] }).comments);
+  assert.ok(validateDraft({ ...valid(), startSeconds: 3_000_000_000 }).startSeconds);
 });
 
 test("memoria: crear, publicar, editar y enlace repetido", async () => {
@@ -98,6 +103,11 @@ test("BD: guardado atómico, edición, comentarios reemplazados y enlace repetid
   const bad = { ...valid(), comments: [{ t: 1, name: "x".repeat(41), text: "y" }] };
   await assert.rejects(s.saveCampaign(bad));
   assert.equal((await s.listCampaigns()).some((c) => c.slug === bad.slug), false);
+  // A3-08: no se puede cambiar la marca de una campaña existente
+  const other = await s.getCampaignDraft(await s.saveCampaign(valid()));
+  await assert.rejects(s.saveCampaign({ ...again, brand: other!.brand }));
+  // A3-06: campaña inexistente → NotFoundError
+  await assert.rejects(s.saveCampaign({ ...again, id: randomUUID() }), NotFoundError);
   // El listado la incluye
   assert.ok((await s.listCampaigns()).some((c) => c.id === id));
 });

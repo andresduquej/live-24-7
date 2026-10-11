@@ -6,7 +6,7 @@ export async function isAdmin(): Promise<boolean> {
   const cfg = adminConfig();
   if (!cfg.enabled) return false;
   const jar = await cookies();
-  return verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret);
+  return verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret, Date.now(), cfg.generation);
 }
 
 /** Para rutas API que modifican datos. Devuelve una respuesta de error o null si todo está bien. */

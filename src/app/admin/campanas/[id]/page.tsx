@@ -5,7 +5,7 @@ import { isAdmin } from "@/server/adminGuard";
 import { getStore } from "@/server/store";
 
 export const dynamic = "force-dynamic";
-const ID = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mem-[a-z0-9-]+)$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function EditCampaign({
   params,
@@ -17,8 +17,9 @@ export default async function EditCampaign({
   if (!(await isAdmin())) redirect("/admin/login");
   const { id } = await params;
   const { ok } = await searchParams;
-  if (!ID.test(id)) notFound();
-  const draft = await getStore().getCampaignDraft(id);
+  const store = getStore();
+  if (!UUID.test(id) && !(store.kind === "memory" && /^mem-[a-z0-9-]+$/.test(id))) notFound();
+  const draft = await store.getCampaignDraft(id).catch(() => null);
   if (!draft) notFound();
   return (
     <main className="store admin">

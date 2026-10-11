@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   if (!cfg.enabled) return new Response("Panel no configurado", { status: 404 });
   if (!sameOrigin(req)) return new Response("Origen no permitido", { status: 403 });
   const jar = await cookies();
-  if (!verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret)) return new Response("No autorizado", { status: 401 });
+  if (!verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret, Date.now(), cfg.generation)) return new Response("No autorizado", { status: 401 });
 
   const raw = await readBody(req, 2_000);
   if (raw === null) return new Response("Solicitud demasiado grande", { status: 413 });

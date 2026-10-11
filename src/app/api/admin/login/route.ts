@@ -1,4 +1,4 @@
-import { allow } from "@/lib/rateLimit";
+import { isLimited, record } from "@/lib/rateLimit";
 import { adminConfig, createSession, isHttps, SESSION_COOKIE, SESSION_SECONDS, sameOrigin, verifyPassword } from "@/server/auth";
 import { clientIp, hashIp, readBody } from "@/server/store";
 
@@ -12,21 +12,27 @@ export async function POST(req: Request) {
   const cfg = adminConfig();
   if (!cfg.enabled) return new Response("Panel no configurado", { status: 404 });
   if (!sameOrigin(req)) return new Response("Origen no permitido", { status: 403 });
-  // Por IP y además un tope global: rotar IPs no permite fuerza bruta ilimitada (A-001 H-01/H-12).
-  if (!allow("login:" + hashIp(clientIp(req)), 10, 15 * 60_000) || !allow("loginall:global", 50, 15 * 60_000)) {
-    return redirect("/admin/login?e=limite");
-  }
+  // Solo cuentan los FALLOS (A-003 A3-01). Por IP: corte a los 10 fallos en 15 min.
+  // Global: con muchos fallos de muchas IPs no se corta (eso bloquearía al operador); se frena con espera.
+  const ipKey = "login:" + hashIp(clientIp(req));
+  const WINDOW = 15 * 60_000;
+  if (isLimited(ipKey, 10, WINDOW)) return redirect("/admin/login?e=limite");
+  if (isLimited("loginall:global", 50, WINDOW)) await new Promise((r) => setTimeout(r, 1500));
 
   const raw = await readBody(req, 2_000);
   if (raw === null) return new Response("Solicitud demasiado grande", { status: 413 });
   const password = (new URLSearchParams(raw).get("password") ?? "").slice(0, 200);
-  if (!(await verifyPassword(password, cfg.hash))) return redirect("/admin/login?e=1");
+  if (!(await verifyPassword(password, cfg.hash))) {
+    record(ipKey, WINDOW);
+    record("loginall:global", WINDOW);
+    return redirect("/admin/login?e=1");
+  }
 
   // Secure siempre que la conexión sea HTTPS o estemos en producción (A-001 H-07).
   // Solo se omite en HTTP local explícito (INSECURE_COOKIES=1 y sin HTTPS).
   const secure = isHttps(req) || (process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "1");
   const cookie =
-    `${SESSION_COOKIE}=${createSession(cfg.secret!)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}` +
+    `${SESSION_COOKIE}=${createSession(cfg.secret!, cfg.generation)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}` +
     (secure ? "; Secure" : "");
   return redirect("/admin", cookie);
 }

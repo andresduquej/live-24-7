@@ -12,7 +12,7 @@ const PAGE_SIZE = 25;
 export default async function Admin({ searchParams }: { searchParams: Promise<{ p?: string; e?: string }> }) {
   const cfg = adminConfig();
   const jar = await cookies();
-  if (!cfg.enabled || !verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret)) redirect("/admin/login");
+  if (!cfg.enabled || !verifySession(jar.get(SESSION_COOKIE)?.value, cfg.secret, Date.now(), cfg.generation)) redirect("/admin/login");
 
   const { p, e } = await searchParams;
   const page = Math.max(1, Math.min(10_000, Number(p) || 1));

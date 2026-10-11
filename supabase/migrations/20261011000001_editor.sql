@@ -8,7 +8,15 @@ declare
   v_product uuid := nullif(p->'product'->>'id', '')::uuid;
   v_id      uuid := nullif(p->>'id', '')::uuid;
   c         jsonb;
+  v_current uuid;
 begin
+  -- Al editar, la marca debe ser la que ya tiene la campaña (A-003 A3-08).
+  if v_id is not null then
+    select brand_id into v_current from campaigns where id = v_id;
+    if not found then raise exception 'campaña inexistente' using errcode = 'P0002'; end if;
+    if v_brand is distinct from v_current then raise exception 'no se puede cambiar la marca de una campaña' using errcode = '22023'; end if;
+  end if;
+
   -- Marca
   if v_brand is null then
     insert into brands (name, whatsapp)

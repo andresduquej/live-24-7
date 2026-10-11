@@ -31,7 +31,7 @@ create table campaigns (
   mux_playback_id    text check (mux_playback_id ~ '^[A-Za-z0-9]{10,80}$'),
   video_src          text check (video_src ~ '^https://'),  -- alternativa: URL HLS directa (pruebas)
   poster_url         text check (poster_url ~ '^https://'),
-  start_seconds      integer not null default 0 check (start_seconds >= 0),
+  start_seconds      integer not null default 0 check (start_seconds between 0 and 86400),
   show_form          boolean not null default true,
   show_whatsapp      boolean not null default true,
   status             text not null default 'draft' check (status in ('draft','published','paused')),
@@ -43,9 +43,9 @@ create table campaigns (
 create table scheduled_comments (
   id           uuid primary key default gen_random_uuid(),
   campaign_id  uuid not null references campaigns(id) on delete cascade,
-  at_second    integer not null check (at_second >= 0),
-  display_name text not null check (length(display_name) between 1 and 40),
-  body         text not null check (length(body) between 1 and 200)
+  at_second    integer not null check (at_second between 0 and 86400),
+  display_name text not null check (length(display_name) between 1 and 40 and btrim(display_name) <> '' and display_name !~ '[[:cntrl:]]'),
+  body         text not null check (length(body) between 1 and 200 and btrim(body) <> '' and body !~ '[[:cntrl:]]')
 );
 create index on scheduled_comments (campaign_id, at_second);
 
@@ -119,6 +119,7 @@ create function allow_submit(p_ip_hash text, p_max int, p_window_seconds int)
 returns boolean language plpgsql set search_path = public as $$
 declare n int;
 begin
+  if p_max < 1 or p_window_seconds < 1 then raise exception 'parámetros de límite inválidos'; end if;  -- A-003 A3-09
   perform pg_advisory_xact_lock(hashtextextended(p_ip_hash, 0));
   delete from submit_attempts where ip_hash = p_ip_hash and created_at < now() - make_interval(secs => p_window_seconds);
   select count(*) into n from submit_attempts where ip_hash = p_ip_hash;
@@ -129,7 +130,8 @@ end $$;
 
 -- Conservación de datos (A-001 H-05 / A7). Ejecutar a diario (pg_cron en Supabase o tarea externa).
 -- Plazos propuestos, pendientes de confirmación de Andrés: intentos 1 día, eventos 180 días,
--- datos personales de pedidos cerrados anonimizados a los 365 días.
+-- datos personales de TODO pedido (abierto, cerrado o borrado) anonimizados a los 365 días (A-003 A3-04).
+-- Los pedidos abiertos a esa edad se marcan cancelados.
 create function purge_old_data() returns jsonb language plpgsql set search_path = public as $$
 declare a int; e int; o int;
 begin
@@ -138,9 +140,9 @@ begin
   delete from events where created_at < now() - interval '180 days';
   get diagnostics e = row_count;
   update orders set nombres = 'anonimizado', telefono = '3000000000', direccion = 'anonimizada',
-         complemento = '', correo = null
-   where created_at < now() - interval '365 days'
-     and status in ('entregado','rechazado','cancelado') and nombres <> 'anonimizado';
+         complemento = '', correo = null,
+         status = case when status in ('entregado','rechazado','cancelado') then status else 'cancelado' end
+   where created_at < now() - interval '365 days' and nombres <> 'anonimizado';
   get diagnostics o = row_count;
   return jsonb_build_object('intentos', a, 'eventos', e, 'pedidos_anonimizados', o);
 end $$;

@@ -45,3 +45,5 @@ Mux (HLS) ◄── Mux Player en el navegador (sin rastreo ni cookies)
 ## Entorno (nunca en el repo)
 
 `~/.config/live247/`: `supabase.env` (URL, publishable, secret), `admin.env` (hash de contraseña, secreto de sesión, sal de IP), `mux.env`, `dropi.env`. Permisos 600, carpeta 700. Se cargan con `node --env-file` (no se ejecutan).
+
+- Variables de producción obligatorias (el servidor no arranca sin ellas): TRUSTED_PROXY, IP_HASH_SALT, APP_ORIGIN (https), SUPABASE_SECRET_KEY. SESSION_EPOCH: cambiarla expulsa todas las sesiones del panel.

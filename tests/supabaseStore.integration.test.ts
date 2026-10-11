@@ -107,3 +107,19 @@ test("purga de datos responde con conteos (H-05)", opts, async () => {
   const j = (await r.json()) as Record<string, number>;
   assert.deepEqual(Object.keys(j).sort(), ["eventos", "intentos", "pedidos_anonimizados"]);
 });
+
+test("purge_old_data anonimiza también pedidos abiertos viejos (A-003 A3-04) y allow_submit valida parámetros (A3-09)", opts, async () => {
+  const { execFileSync } = await import("node:child_process");
+  const sql = (q: string) =>
+    execFileSync("docker", ["exec", "-i", "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q }).toString().trim();
+  const out = sql(`
+    begin;
+    insert into orders (code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, request_id, created_at)
+    select 'PURGEA3', c.id, c.brand_id, 'x', 1000, 'Ana Real', '3001234567', 'Valle del Cauca', 'Cali', 'Calle 1', gen_random_uuid(), now() - interval '800 days'
+      from campaigns c limit 1;
+    select purge_old_data() is not null;
+    select nombres || '|' || status from orders where code = 'PURGEA3';
+    rollback;`);
+  assert.match(out, /anonimizado\|cancelado/);
+  assert.throws(() => sql("select allow_submit('x', 1, -100);"));
+});

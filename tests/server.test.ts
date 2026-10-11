@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSession, csvCell, hashPassword, sameOrigin, verifyPassword, verifySession } from "../src/server/auth.ts";
+import { createSession, csvCell, revokeSession, hashPassword, sameOrigin, verifyPassword, verifySession } from "../src/server/auth.ts";
 import { clientIp, readBody } from "../src/server/store.ts";
 import { allow, _resetLimits } from "../src/lib/rateLimit.ts";
 import { createMemoryStore } from "../src/server/memoryStore.ts";
@@ -19,8 +19,10 @@ test("contraseña: correcta sí, incorrecta no, hash corrupto no", async () => {
 
 test("sesión: válida, alterada, vencida y con otro secreto", () => {
   const now = 1_000_000;
-  const t = createSession(SECRET, now);
-  assert.equal(verifySession(t, SECRET, now + 1000), true);
+  const t = createSession(SECRET, "g1", now);
+  assert.equal(verifySession(t, SECRET, now + 1000, "g1"), true);
+  // Otra generación (contraseña o SESSION_EPOCH cambiados) → inválida (A-003 A3-03)
+  assert.equal(verifySession(t, SECRET, now + 1000, "g2"), false);
   assert.equal(verifySession(t + "a", SECRET, now), false);
   assert.equal(verifySession(t.replace("admin", "admix"), SECRET, now), false);
   assert.equal(verifySession(t, SECRET, now + 9 * 3600_000), false);
@@ -100,4 +102,20 @@ test("la campaña pública no expone ids internos", async () => {
   const pub = toPublic((await s.getPublishedCampaign("demo-bebes"))!) as Record<string, unknown>;
   assert.equal("id" in pub, false);
   assert.equal("brandId" in pub, false);
+});
+
+test("sesión cerrada con Salir queda revocada (A-003 A3-03)", () => {
+  const t = createSession(SECRET);
+  assert.equal(verifySession(t, SECRET), true);
+  revokeSession(t);
+  assert.equal(verifySession(t, SECRET), false);
+});
+
+test("login: solo los fallos cuentan para el tope (A-003 A3-01)", async () => {
+  const { isLimited, record } = await import("../src/lib/rateLimit.ts");
+  const k = "loginprueba:" + Math.random();
+  for (let i = 0; i < 9; i++) record(k, 60_000);
+  assert.equal(isLimited(k, 10, 60_000), false);
+  record(k, 60_000);
+  assert.equal(isLimited(k, 10, 60_000), true);
 });

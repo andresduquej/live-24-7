@@ -45,6 +45,9 @@ function allowedUrl(u: string, hosts: string[]): boolean {
   }
 }
 
+export const MAX_SECONDS = 86_400;
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
 export function emptyDraft(): CampaignDraft {
   return {
     brand: { name: "", whatsapp: "" },
@@ -92,6 +95,10 @@ export function parseComments(text: string): { comments: DraftComment[]; errors:
       return;
     }
     const textPart = m[3].trim();
+    if (t > MAX_SECONDS) {
+      errors.push(`Línea ${i + 1}: el tiempo máximo es 24:00:00`);
+      return;
+    }
     if (textPart.length > 200) {
       errors.push(`Línea ${i + 1}: máximo 200 caracteres`);
       return;
@@ -132,9 +139,19 @@ export function validateDraft(d: CampaignDraft): DraftErrors {
   if (d.videoSrc && !allowedUrl(d.videoSrc, VIDEO_HOSTS)) e.videoSrc = "Solo URLs https de Mux (stream.mux.com)";
   if (!d.muxPlaybackId && !d.videoSrc) e.muxPlaybackId = "Falta el video: playback ID de Mux o URL";
   if (d.posterUrl && !allowedUrl(d.posterUrl, IMAGE_HOSTS)) e.posterUrl = "Solo imágenes https de Mux (image.mux.com)";
-  if (!Number.isInteger(d.startSeconds) || d.startSeconds < 0) e.startSeconds = "Segundo de inicio no válido";
+  if (!Number.isInteger(d.startSeconds) || d.startSeconds < 0 || d.startSeconds > MAX_SECONDS) e.startSeconds = "Segundo de inicio no válido";
   if (!CAMPAIGN_STATUSES.includes(d.status)) e.status = "Estado no válido";
   if (d.comments.length > 300) e.comments = "Máximo 300 comentarios";
+  else if (
+    d.comments.some(
+      (c) =>
+        !Number.isInteger(c.t) || c.t < 0 || c.t > MAX_SECONDS ||
+        !c.name.trim() || c.name.length > 40 || CONTROL.test(c.name) ||
+        !c.text.trim() || c.text.length > 200 || CONTROL.test(c.text),
+    )
+  )
+    e.comments = "Hay comentarios incompletos o con caracteres no válidos";
+  if ([d.brand.name, d.product.name, d.internalName, d.slug].some((x) => CONTROL.test(x))) e.internalName = "Hay caracteres no válidos";
   if (d.status === "published" && !d.showForm && !d.showWhatsapp) e.showForm = "Activa el formulario o WhatsApp";
   if (d.showWhatsapp && !d.brand.whatsapp) e.brandWhatsapp = "Falta el WhatsApp de la marca";
   return e;
