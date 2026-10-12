@@ -29,6 +29,7 @@ export async function POST(req: Request) {
     };
     let total = order.totalCop;
     let added: { name: string; cop: number } | null = order.upsellCop ? { name: order.upsellName ?? "", cop: order.upsellCop } : null;
+    if (body.accept !== true) await store.declineUpsell(orderId); // la decisión es una sola (A12-02)
     if (body.accept === true) {
       if (!up.enabled) return NextResponse.json({ message: "La oferta ya no está disponible" }, { status: 410 });
       // El comprador confirma el precio que vio; si cambió, no se cobra otro.

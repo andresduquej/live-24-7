@@ -10,6 +10,8 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const [{ startFollowupSync }, { getStore }] = await Promise.all([import("./server/followupSync"), import("./server/store")]);
     startFollowupSync(getStore);
+    const { startConversionSync } = await import("./server/conversionSync");
+    startConversionSync(getStore);
   }
   if (process.env.NODE_ENV !== "production") return;
   // Prueba local (origen de bucle local) solo fuera de Vercel; se avisa siempre (A-004).

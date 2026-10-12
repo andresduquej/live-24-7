@@ -1,6 +1,7 @@
 // Cliente de la tienda (Vendure) — contrato integracion-live-v1 (§5) + RESPUESTA-TIENDA-v1 (B1–B9).
 // Solo servidor. Red interna: TIENDA_URL (p. ej. http://api:3000). Token por marca: TIENDA_TOKEN_<CLAVE>.
 import { createHash } from "node:crypto";
+import { legalText } from "../lib/experience.ts";
 import daneCodes from "../data/dane.json" with { type: "json" };
 import { skuFor, type ProductOptions } from "../lib/pricing.ts";
 import type { IntegrationContext } from "./types.ts";
@@ -157,9 +158,13 @@ export async function getPolicy(cfg: TiendaConfig, opts: { fetch?: Fetch; force?
     });
     if (!res.ok) return hit?.p ?? null;
     const d = (await res.json()) as Record<string, unknown>;
-    const texto = typeof d.texto === "string" ? d.texto.trim().slice(0, 2000) : "";
+    // Mismo criterio que la base (A12-01): se normalizan espacios; si no cabe (10–700) no se usa (no se corta).
+    const texto = typeof d.texto === "string" ? legalText(d.texto) : null;
     const version = typeof d.version === "string" ? d.version.trim().slice(0, 64) : "";
-    if (texto.length < 10 || !version) return hit?.p ?? null;
+    if (!texto || !version) {
+      if (typeof d.texto === "string") console.warn(`[tienda] política de ${cfg.key} no válida (debe tener 10–700 caracteres)`);
+      return hit?.p ?? null;
+    }
     const p = { texto, version };
     policyCache.set(cfg.key, { p, at: Date.now() });
     return p;

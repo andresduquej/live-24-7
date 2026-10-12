@@ -102,6 +102,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       };
       if (stored.storeState === "pendiente_envio")
         outbox.set(stored.id, { orderId: stored.id, brandId: stored.brandId, body: null, attempts: 0, createdAt: stored.createdAt, nextAt: order.storeSendAfter ? Date.parse(order.storeSendAfter) : Date.now() });
+      if (order.upsellUntil) (stored as StoredOrder & { _until?: number })._until = Date.parse(order.upsellUntil);
       orders.push(stored);
       return { order: stored, created: true };
     },
@@ -142,12 +143,26 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     async addUpsell(orderId, name, cop, windowSeconds) {
       const o = orders.find((x) => x.id === orderId);
       const ob = outbox.get(orderId);
-      if (!o || (o.upsellCop ?? 0) > 0 || o.status !== "capturado" || Date.now() - Date.parse(o.createdAt) > windowSeconds * 1000) return null;
-      if (o.suppressedAt || (ob && (ob.body || ob.done || (ob.lockedUntil ?? 0) > Date.now()))) return null; // ya salió hacia la tienda (A10-03)
-      o.upsellName = name;
-      o.upsellCop = cop;
-      o.totalCop += cop;
-      return o.totalCop;
+      const oo = o as (StoredOrder & { _capi?: boolean; _decided?: boolean; _until?: number }) | undefined;
+      if (!oo || (oo.upsellCop ?? 0) > 0 || oo.status !== "capturado" || oo._decided || oo._capi) return null;
+      if (Date.now() > (oo._until ?? Date.parse(oo.createdAt) + windowSeconds * 1000)) return null;
+      if (oo.suppressedAt || (ob && (ob.body || ob.done || (ob.lockedUntil ?? 0) > Date.now()))) return null; // ya salió hacia la tienda (A10-03)
+      oo._decided = true;
+      oo.upsellName = name;
+      oo.upsellCop = cop;
+      oo.totalCop += cop;
+      return oo.totalCop;
+    },
+    async declineUpsell(orderId) {
+      const o = orders.find((x) => x.id === orderId) as (StoredOrder & { _decided?: boolean }) | undefined;
+      if (o) o._decided = true;
+    },
+    async pendingConversions(olderThanSeconds, limit) {
+      const until = Date.now() - olderThanSeconds * 1000;
+      return orders
+        .filter((o) => !(o as StoredOrder & { _capi?: boolean })._capi && Date.parse(o.createdAt) < until && Date.parse(o.createdAt) > Date.now() - 86_400_000)
+        .slice(0, limit)
+        .map((o) => ({ id: o.id, campaignId: o.campaignId }));
     },
     async claimConversion(orderId) {
       const o = orders.find((x) => x.id === orderId) as (StoredOrder & { _capi?: boolean }) | undefined;

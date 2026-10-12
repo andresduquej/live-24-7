@@ -7,7 +7,7 @@ import { newRequestId } from "@/lib/uuid";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { departamentosFor, municipioOptions, normalizeOrder, orderWhatsappText, validateOrder, whatsappLink, type OrderErrors, type OrderInput } from "@/lib/order";
 import { emptyOptions, packChoices, quote, sizeExtraOf, validateItems, withExtras, type OrderItem, type ProductOptions, type Quote } from "@/lib/pricing";
-import { defaultForm, type FieldKey, type FormDesign } from "@/lib/experience";
+import { defaultForm, textHash, type FieldKey, type FormDesign } from "@/lib/experience";
 import { designStyle } from "@/lib/formStyle";
 import { formatCop } from "@/lib/campaigns";
 import { track } from "@/lib/track";
@@ -246,11 +246,12 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
       const res = await fetch("/api/solicitudes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true, ref: storedRef(), policyVersion: design.policyVersion }),
+        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true, ref: storedRef(), policyVersion: design.policyVersion, consentHash: design.policyVersion ? undefined : textHash(design.consent.replaceAll("{marca}", brand)) }),
       });
       const data = await res.json();
       if (!res.ok) {
         setErrors(data.errors ?? {});
+        if (data.replay) requestId.current = null; // otra oferta u otros datos: será un pedido nuevo (A12-03)
         if (data.stale) setStale(true); // la oferta cambió: recargar para ver la vigente (A-009 R3-02)
         else if (steps && data.errors?.items) setPhase("offer");
         setFailure(data.message ?? "No se pudo enviar. Intenta de nuevo.");

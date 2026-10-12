@@ -82,6 +82,8 @@ export type NewOrder = OrderInput & {
   consentStoreVersion?: string | null;
   storeState?: StoreState | null;
   storeSendAfter?: string | null;
+  /** Fin de la ventana del upsell, fijada al crear el pedido (A12-02). */
+  upsellUntil?: string | null;
   /** Enlace personal del seguimiento por el que llegó (D-52). */
   refCode?: string | null;
 };
@@ -148,6 +150,10 @@ export interface Store {
   /** Suma el upsell al pedido una sola vez; devuelve el total nuevo o null si no aplica. */
   addUpsell(orderId: string, name: string, cop: number, windowSeconds: number): Promise<number | null>;
   /** Reclama el envío de la conversión: total final la primera vez, null después. */
+  /** «No, gracias» al upsell: fija la decisión (A12-02). */
+  declineUpsell(orderId: string): Promise<void>;
+  /** Pedidos sin conversión enviada, creados hace más de N segundos (máx. 24 h): barrido tras reinicios (A12-06). */
+  pendingConversions(olderThanSeconds: number, limit: number): Promise<{ id: string; campaignId: string }[]>;
   claimConversion(orderId: string): Promise<number | null>;
   // Integración con la tienda (P-36)
   /** Adelanta el envío (el comprador ya resolvió el upsell). */

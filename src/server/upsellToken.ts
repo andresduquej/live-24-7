@@ -5,6 +5,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 export const UPSELL_WINDOW_S = 15 * 60;
 
 function key(): Buffer {
+  // A12-07: en producción (también en modo de prueba local) sin sal no se firman permisos.
+  if (!process.env.IP_HASH_SALT && process.env.NODE_ENV === "production") throw new Error("falta IP_HASH_SALT");
   return createHash("sha256").update(`upsell:${process.env.IP_HASH_SALT || "dev-salt-no-usar-en-produccion"}`).digest();
 }
 const b64 = (s: string) => Buffer.from(s).toString("base64url");

@@ -5,6 +5,7 @@ import { daneCode, tiendaConfig } from "@/server/tienda";
 import { storePolicyFor } from "@/server/storePolicy";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
+import { legalText, textHash } from "@/lib/experience";
 import { quote, validateItems, withExtras } from "@/lib/pricing";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { CodeConflictError } from "@/server/supabaseStore";
@@ -68,7 +69,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "No pudimos cargar la autorización de datos. Intenta de nuevo en un momento." }, { status: 503 });
     if (policy && body.policyVersion !== undefined && body.policyVersion !== policy.version)
       return NextResponse.json({ message: "Actualizamos la autorización de datos. Revísala y confirma de nuevo.", stale: true }, { status: 409 });
-    const consentText = policy ? policy.texto : campaign.experience.form.consent.replaceAll("{marca}", campaign.brand);
+    const shown = campaign.experience.form.consent.replaceAll("{marca}", campaign.brand);
+    // A12-05: el texto de la campaña que se guarda debe ser el que vio (si el operador lo cambió, se le muestra el nuevo).
+    if (!policy && typeof body.consentHash === "string" && body.consentHash !== textHash(shown))
+      return NextResponse.json({ message: "Actualizamos la autorización de datos. Revísala y confirma de nuevo.", stale: true }, { status: 409 });
+    const consentText = policy ? policy.texto : legalText(shown);
+    if (!consentText) {
+      console.error(`solicitudes: texto de autorización inválido en la campaña ${campaign.slug}`);
+      return NextResponse.json({ message: "No pudimos registrar el pedido. Intenta de nuevo en un momento." }, { status: 503 });
+    }
     const consent = {
       text: consentText,
       version: createHash("sha256").update(consentText).digest("hex").slice(0, 12),
@@ -82,6 +91,7 @@ export async function POST(req: Request) {
       // Marca integrada: el pedido se encola para la tienda en la misma transacción; con upsell, al cerrarse su ventana.
       // A10-13: se decide con el dato de la base (store_key), no con el entorno: si falta el token, el pedido igual
       // se encola y el panel muestra «revisar configuración».
+      upsellUntil: campaign.experience.form.upsell.enabled ? new Date(Date.now() + upsellWindow(campaign.experience.form.upsell.timerMinutes) * 1000).toISOString() : null,
       ...(campaign.storeKey
         ? {
             storeState: "pendiente_envio" as const,
@@ -96,6 +106,9 @@ export async function POST(req: Request) {
     for (let attempt = 0; ; attempt++) {
       try {
         const { order: saved, created } = await store.createOrder({ ...base, code: newCode() });
+        // A12-03: la misma solicitud repetida con otra oferta, otro total u otra campaña no devuelve el pedido viejo.
+        if (!created && (saved.campaignId !== campaign.id || saved.quantity !== q.qty || saved.totalCop !== q.totalCop - (saved.upsellCop ?? 0)))
+          return NextResponse.json({ message: "Ya registramos un pedido distinto desde esta pantalla. Revisa los datos y confirma de nuevo.", replay: true }, { status: 409 });
         // Conversión de compra por servidor, DESPUÉS de responder y una sola vez, con el total final:
         // sin upsell se envía ya; con upsell, al aceptarlo/rechazarlo o al vencer su ventana (D-44).
         const up = campaign.experience.form.upsell;
@@ -118,7 +131,7 @@ export async function POST(req: Request) {
           }
         }
         return NextResponse.json(
-          { code: saved.code, stored: store.kind === "supabase", quote: { ...q, qty: saved.quantity, totalCop: saved.totalCop }, upsell },
+          { code: saved.code, stored: store.kind === "supabase", quote: { ...q, qty: saved.quantity, totalCop: saved.totalCop - (saved.upsellCop ?? 0) }, upsell },
           { status: created ? 201 : 200 },
         );
       } catch (err) {

@@ -136,7 +136,24 @@ export const DEFAULT_CONSENT =
   "Autorizo a la tienda a usar mis datos para avisarme de próximos lives y ofertas, según la Ley 1581 de 2012. Puedo pedir que me borren cuando quiera.";
 
 export const DEFAULT_ORDER_CONSENT =
-  "Autorizo a {marca} a tratar mis datos para gestionar y entregar mi pedido, según su política de tratamiento de datos (Ley 1581 de 2012).";
+  "Autorizo a {marca} a tratar mis datos para gestionar y entregar mi pedido y para medir sus anuncios con Meta, TikTok y Google (datos cifrados), según su política de tratamiento de datos (Ley 1581 de 2012).";
+
+/** Texto legal tal como lo guarda la base (A12-01): sin caracteres de control y entre 10 y 700 caracteres; si no cumple, null
+ *  (no se corta: cortarlo cambiaría lo que el comprador aceptó). */
+export function legalText(t: string): string | null {
+  const s = t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, " ").replace(/\s+/g, " ").trim();
+  const n = Array.from(s).length;
+  return n >= 10 && n <= 700 ? s : null;
+}
+/** Huella corta del texto de autorización mostrado (A12-05). FNV-1a: igual en navegador (http incluido) y servidor. */
+export function textHash(t: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of t) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
 
 export function defaultForm(): FormDesign {
   const t = TEMPLATES.live;
@@ -497,6 +514,9 @@ export function validateExperience(raw: unknown): Record<string, string> {
   }
   const fm = obj(r.form), fc = obj(fm.colors), up = obj(fm.upsell);
   check("policyUrl", fm.policyUrl);
+  // Con el nombre de marca más largo (60), el texto debe seguir cabiendo en la base (A12-01).
+  if (typeof fm.consent === "string" && fm.consent.trim() && !legalText(fm.consent.replaceAll("{marca}", "M".repeat(60))))
+    e.consent = "Autorización: máximo 700 caracteres ya con el nombre de la marca";
   if (fm.coverage !== undefined && departamentosFor(normalizeCoverage(fm.coverage)).length === 0) e.coverage = "Zonas de envío: deja al menos un municipio habilitado";
   check("productImage", fm.productImage);
   check("upsellImage", up.imageUrl);

@@ -174,6 +174,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         consent_store_version: o.consentStoreVersion ?? null,
         store_state: o.storeState ?? null,
         store_send_after: o.storeSendAfter ?? null,
+        upsell_until: o.upsellUntil ?? null,
         ref_code: o.refCode ?? null,
       };
       // Idempotente: si request_id ya existe, no inserta nada (devuelve []).
@@ -239,6 +240,17 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       });
       const v = await json<number | null>(res, "upsell");
       return v === null ? null : Number(v);
+    },
+    async declineUpsell(orderId) {
+      if (!isId(orderId)) return;
+      const res = await call("rpc/order_upsell_decline", { method: "POST", body: JSON.stringify({ p_order: orderId }) });
+      if (!res.ok) throw new StoreError(`upsell: HTTP ${res.status}`);
+    },
+    async pendingConversions(olderThanSeconds, limit) {
+      const until = new Date(Date.now() - olderThanSeconds * 1000).toISOString();
+      const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+      const rows = await json<Row[]>(await call(`orders?select=id,campaign_id&capi_sent_at=is.null&deleted_at=is.null&created_at=lt.${until}&created_at=gt.${since}&order=created_at.asc&limit=${Math.min(Math.max(limit, 1), 50)}`), "conversiones pendientes");
+      return rows.map((r) => ({ id: String(r.id), campaignId: String(r.campaign_id) }));
     },
     async claimConversion(orderId) {
       const res = await call("rpc/order_claim_conversion", { method: "POST", body: JSON.stringify({ p_order: orderId }) });
