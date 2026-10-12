@@ -343,6 +343,38 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       const rows = await json<Row[]>(await call(q), "pedidos a consultar");
       return rows.map((r) => ({ id: String(r.id), requestId: String(r.request_id), brandId: String(r.brand_id), storeKey: (r.brands as Row)?.store_key ? String((r.brands as Row).store_key) : null }));
     },
+    async brandDomain(brandId) {
+      if (!isId(brandId)) return null;
+      const r = (await json<Row[]>(await call(`brands?id=eq.${brandId}&select=live_domain,live_domain_token,live_domain_verified_at`), "dominio"))[0];
+      return r?.live_domain ? { domain: String(r.live_domain), token: String(r.live_domain_token ?? ""), verifiedAt: (r.live_domain_verified_at as string) ?? null } : null;
+    },
+    async setBrandDomain(brandId, domain, token) {
+      if (!isId(brandId)) return false;
+      const res = await call(`brands?id=eq.${brandId}`, {
+        method: "PATCH", prefer: "return=minimal",
+        body: JSON.stringify({ live_domain: domain, live_domain_token: domain ? token : null, live_domain_verified_at: null }),
+      });
+      if (res.status === 409) return false; // único: ya es de otra marca
+      if (!res.ok) throw new StoreError(`dominio: HTTP ${res.status}`);
+      return true;
+    },
+    async markDomainVerified(brandId, domain) {
+      if (!isId(brandId) || !/^[a-z0-9.-]{3,253}$/.test(domain)) return;
+      const res = await call(`brands?id=eq.${brandId}&live_domain=eq.${domain}`, {
+        method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ live_domain_verified_at: new Date().toISOString() }),
+      });
+      if (!res.ok) throw new StoreError(`dominio: HTTP ${res.status}`);
+    },
+    async brandByDomain(domain) {
+      if (!/^[a-z0-9.-]{3,253}$/.test(domain)) return null;
+      const r = (await json<Row[]>(await call(`brands?live_domain=eq.${domain}&live_domain_verified_at=not.is.null&select=id`), "dominio"))[0];
+      return r ? String(r.id) : null;
+    },
+    async latestPublishedSlug(brandId) {
+      if (!isId(brandId)) return null;
+      const r = (await json<Row[]>(await call(`campaigns?brand_id=eq.${brandId}&status=eq.published&select=slug&order=created_at.desc&limit=1`), "campaña"))[0];
+      return r ? String(r.slug) : null;
+    },
     async integratedBrands() {
       const rows = await json<Row[]>(await call("brands?select=id,store_key&store_key=not.is.null"), "marcas");
       return rows.map((r) => ({ id: String(r.id), storeKey: String(r.store_key) }));

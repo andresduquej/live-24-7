@@ -5,6 +5,7 @@ import { designStyle } from "@/lib/formStyle";
 import PixelsInit from "@/components/PixelsInit";
 import { getStore } from "@/server/store";
 import { withStorePolicy } from "@/server/storePolicy";
+import { hostBrand } from "@/server/hostBrand";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export default async function Store({ params }: { params: Promise<{ slug: string
   const found = await getStore().getPublishedCampaign(slug);
   const c = found && (await withStorePolicy(found));
   if (!c) notFound();
+  const hb = await hostBrand();
+  if (hb && hb !== c.brandId) notFound(); // dominio de otra marca (D-59)
   const design = c.experience.form;
   return (
     <main className="co-page" style={designStyle(design)}>

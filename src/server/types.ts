@@ -174,6 +174,15 @@ export interface Store {
   /** Pedidos enviados con estado no final, de los últimos 30 días, sin consultar hace 10 min. */
   ordersToPoll(limit: number): Promise<{ id: string; requestId: string; brandId: string; storeKey: string | null }[]>;
   integratedBrands(): Promise<{ id: string; storeKey: string }[]>;
+  /** Dominio propio del live (D-59). */
+  brandDomain(brandId: string): Promise<{ domain: string; token: string; verifiedAt: string | null } | null>;
+  /** Cambia el dominio (null = quitar); queda sin verificar. false = ese dominio ya es de otra marca. */
+  setBrandDomain(brandId: string, domain: string | null, token: string | null): Promise<boolean>;
+  markDomainVerified(brandId: string, domain: string): Promise<void>;
+  /** Marca dueña de un dominio VERIFICADO. */
+  brandByDomain(domain: string): Promise<string | null>;
+  /** Último live publicado de la marca (para la raíz de su dominio). */
+  latestPublishedSlug(brandId: string): Promise<string | null>;
   /** Resumen agregado de los lives de una marca (sección «🔴 Live» del panel de la tienda). */
   brandLiveSummary(brandId: string, since: Date, until: Date): Promise<BrandLive[]>;
   /** Registra una firma; false si ya se usó. */

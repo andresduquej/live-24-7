@@ -9,6 +9,7 @@ import { legalText, textHash } from "@/lib/experience";
 import { quote, validateItems, withExtras } from "@/lib/pricing";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { CodeConflictError } from "@/server/supabaseStore";
+import { publicOrigin } from "@/server/domains";
 
 // Solo UUID v4: la tienda rechaza otras versiones como Idempotency-Key (RESPUESTA-2 §1, A10-19).
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -115,7 +116,7 @@ export async function POST(req: Request) {
         let upsell: { token: string; seconds: number } | undefined;
         if (created) {
           const ctx = {
-            url: `${process.env.APP_ORIGIN ?? ""}/v/${campaign.slug}`, ip: clientIp(req),
+            url: `${await publicOrigin(store, campaign.brandId)}/v/${campaign.slug}`, ip: clientIp(req),
             userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300), cookies: pixelCookies(req.headers.get("cookie")),
           };
           const px = campaign.experience.pixels;

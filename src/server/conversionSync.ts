@@ -3,9 +3,10 @@
 // Sin IP, navegador ni cookies (no se guardan): la coincidencia en las plataformas es menor, pero el evento no se pierde.
 import { dispatchPurchase } from "./conversions.ts";
 import type { Store } from "./types.ts";
+import { publicOrigin } from "./domains.ts";
 
 /** Pedidos de más de 20 min sin conversión: se envía (o, sin píxeles, se marca) una sola vez. */
-export async function sweepConversions(store: Store, origin = process.env.APP_ORIGIN ?? "") {
+export async function sweepConversions(store: Store) {
   const list = await store.pendingConversions(20 * 60, 20);
   let n = 0;
   for (const o of list) {
@@ -16,6 +17,8 @@ export async function sweepConversions(store: Store, origin = process.env.APP_OR
         await store.claimConversion(o.id); // sin píxeles: se marca para no volver a revisarlo
         continue;
       }
+      const brandId = (await store.getOrder(o.id))?.brandId;
+      const origin = brandId ? await publicOrigin(store, brandId) : (process.env.APP_ORIGIN ?? "");
       await dispatchPurchase(store, o.id, px, { url: `${origin}/v/${c!.slug}`, ip: "", userAgent: "", cookies: {} });
       n++;
     } catch (e) {

@@ -49,6 +49,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   const orders: StoredOrder[] = [];
   const attempts = new Map<string, number[]>();
   const events: (NewEvent & { at: number })[] = [];
+  const domains = new Map<string, { domain: string; token: string; verifiedAt: string | null }>();
   const drafts: CampaignDraft[] = seed();
 
   const loginAttempts = new Map<string, { id: string; t: number }[]>();
@@ -243,6 +244,27 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
             creado: new Date(0).toISOString(),
           };
         });
+    },
+    async brandDomain(brandId) {
+      const d = domains.get(brandId);
+      return d ? { ...d } : null;
+    },
+    async setBrandDomain(brandId, domain, token) {
+      if (domain && [...domains.entries()].some(([b, d]) => b !== brandId && d.domain === domain)) return false;
+      if (domain) domains.set(brandId, { domain, token: token ?? "", verifiedAt: null });
+      else domains.delete(brandId);
+      return true;
+    },
+    async markDomainVerified(brandId, domain) {
+      const d = domains.get(brandId);
+      if (d && d.domain === domain) d.verifiedAt = new Date().toISOString();
+    },
+    async brandByDomain(domain) {
+      for (const [b, d] of domains) if (d.domain === domain && d.verifiedAt) return b;
+      return null;
+    },
+    async latestPublishedSlug(brandId) {
+      return drafts.filter((d) => d.brand.id === brandId && d.status === "published").at(-1)?.slug ?? null;
     },
     async integratedBrands() {
       return [...brandKeys.entries()].map(([id, storeKey]) => ({ id, storeKey }));

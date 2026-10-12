@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import ThanksView from "@/components/ThanksView";
 import { designStyle } from "@/lib/formStyle";
 import { getStore } from "@/server/store";
+import { hostBrand } from "@/server/hostBrand";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false } };
@@ -12,6 +13,8 @@ export default async function Gracias({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const c = await getStore().getPublishedCampaign(slug);
   if (!c) notFound();
+  const hb = await hostBrand();
+  if (hb && hb !== c.brandId) notFound(); // dominio de otra marca (D-59)
   const f = c.experience.form;
   return (
     <main className="co-page" style={designStyle(f)}>

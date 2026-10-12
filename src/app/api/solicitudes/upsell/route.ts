@@ -4,6 +4,7 @@ import { NextResponse, after } from "next/server";
 import { clientIp, getStore, readBody } from "@/server/store";
 import { dispatchPurchase, pixelCookies, upsellWindow } from "@/server/conversions";
 import { verifyUpsellToken } from "@/server/upsellToken";
+import { publicOrigin } from "@/server/domains";
 
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
     if (!campaign || !order || order.campaignId !== campaign.id) return NextResponse.json({ message: "No disponible" }, { status: 404 });
     const up = campaign.experience.form.upsell;
     const ctx = {
-      url: `${process.env.APP_ORIGIN ?? ""}/v/${campaign.slug}`, ip: clientIp(req),
+      url: `${await publicOrigin(store, campaign.brandId)}/v/${campaign.slug}`, ip: clientIp(req),
       userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300), cookies: pixelCookies(req.headers.get("cookie")),
     };
     let total = order.totalCop;

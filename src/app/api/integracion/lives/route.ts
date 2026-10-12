@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { clientIp, getStore, hashIp } from "@/server/store";
 import { fechaOk, matchBrand } from "@/server/tiendaSignature";
+import { publicOrigin } from "@/server/domains";
 
 const ESTADO: Record<string, string> = { published: "publicado", draft: "borrador", paused: "pausado" };
 const DAY = 86_400_000;
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
     const hasta = parse(u.searchParams.get("hasta"), now);
     const desde = parse(u.searchParams.get("desde"), hasta - 30 * DAY);
     if (desde >= hasta || hasta - desde > 366 * DAY) return NextResponse.json({ error: "datos", detalle: "periodo de 1 a 366 días" }, { status: 422 });
-    const origin = process.env.APP_ORIGIN ?? u.origin;
+    const origin = (await publicOrigin(store, brand.id)) || u.origin;
     const rows = await store.brandLiveSummary(brand.id, new Date(desde), new Date(hasta));
     return NextResponse.json({
       desde: new Date(desde).toISOString(),

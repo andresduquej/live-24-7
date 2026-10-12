@@ -3,6 +3,7 @@ import LivePlayer from "@/components/LivePlayer";
 import { getStore } from "@/server/store";
 import { withStorePolicy } from "@/server/storePolicy";
 import { toPublic } from "@/server/publicCampaign";
+import { hostBrand } from "@/server/hostBrand";
 
 export const dynamic = "force-dynamic";
 
@@ -14,5 +15,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const found = await getStore().getPublishedCampaign(slug);
   const campaign = found && (await withStorePolicy(found));
   if (!campaign) notFound();
+  const hb = await hostBrand();
+  if (hb && hb !== campaign.brandId) notFound(); // dominio de otra marca (D-59)
   return <LivePlayer campaign={toPublic(campaign)} />;
 }
