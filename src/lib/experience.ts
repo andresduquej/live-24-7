@@ -142,7 +142,7 @@ export const DEFAULT_CONSENT =
   "Autorizo a la tienda a usar mis datos para avisarme de próximos lives y ofertas, según la Ley 1581 de 2012. Puedo pedir que me borren cuando quiera.";
 
 export const DEFAULT_ORDER_CONSENT =
-  "Autorizo a {marca} a tratar mis datos para gestionar y entregar mi pedido y para medir sus anuncios con Meta, TikTok y Google (datos cifrados), según su política de tratamiento de datos (Ley 1581 de 2012).";
+  "Autorizo a {marca} a tratar mis datos para gestionar y entregar mi pedido, para contactarme por WhatsApp para confirmarlo y para medir sus anuncios con Meta, TikTok y Google (datos cifrados), según su política de tratamiento de datos (Ley 1581 de 2012).";
 
 /** Texto legal tal como lo guarda la base (A12-01): sin caracteres de control y entre 10 y 700 caracteres; si no cumple, null
  *  (no se corta: cortarlo cambiaría lo que el comprador aceptó). */

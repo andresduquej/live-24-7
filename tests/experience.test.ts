@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultExperience, normalizeExperience, safeUrl, validateExperience, viewerName, fill } from "../src/lib/experience.ts";
+import { defaultExperience, legalText, normalizeExperience, safeUrl, validateExperience, viewerName, fill } from "../src/lib/experience.ts";
 import { dueComments, nextJoinDelay, numberFor, scheduledMsg } from "../src/lib/liveFeed.ts";
 import { normalizeWhatsapp, validateLead } from "../src/lib/lead.ts";
 import { formatComments, parseComments } from "../src/lib/campaignDraft.ts";
@@ -198,4 +198,14 @@ test("vitrina y oferta con cuenta regresiva (P-28): normaliza y limita", async (
   assert.ok(validateExperience({ showcase: { images: ["http://x.co/a.jpg"] } }).showcase);
   assert.equal(flashLeft(10, 0, 9 * 60_000), 60);
   assert.equal(flashLeft(10, 0, 10 * 60_000), null);
+});
+
+test("P-35: el texto de autorización del pedido por defecto nombra a la marca y a WhatsApp como canal de confirmación", () => {
+  const c = defaultExperience().form.consent;
+  assert.match(c, /\{marca\}/);
+  assert.match(c, /WhatsApp/);
+  assert.match(c, /confirmar/);
+  assert.match(c, /Ley 1581/);
+  assert.match(c, /Meta, TikTok y Google/); // D-57 se conserva
+  assert.ok(legalText(c.replaceAll("{marca}", "Ropa Demo"))); // 10–700 caracteres, sin caracteres de control
 });

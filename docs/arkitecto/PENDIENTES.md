@@ -14,7 +14,7 @@
 | P-13 | Anti-bots (Turnstile u otro) si aparece spam. Pedidos y límite persistente: ✅ hechos. | Uso con compradores reales | Arkitecto |
 | P-15 | Aplicar el esquema en Supabase real: ver GUIA-ACTIVAR-BD.md. | Guardar pedidos | Andrés → Arkitecto |
 | P-17 | Medir arranque con un live real en Mux (meta < 1,5 s en 4G). Si no se cumple: segmentos más cortos / precarga del primer segmento. | D-23 | Arkitecto (requiere Mux + video) |
-| P-20 | Revocación de sesión del panel (época en BD) — A-001 H-13. | Seguridad | Arkitecto |
+| P-20 | ✅ Cerrado por P-23 (migración `20261011000003_admin_security`: revocación de sesiones en la base) y A16-01. | Seguridad | — |
 | P-21 | Confirmar plazos de conservación (intentos 1 d, eventos 180 d, anonimizar pedidos cerrados a 365 d) y programar `purge_old_data()` a diario. | A7 / Ley 1581 | Andrés → Arkitecto |
 | P-22 | Al desplegar: `TRUSTED_PROXY=vercel`, `APP_ORIGIN=https://live.andresduquelabs.com`, `IP_HASH_SALT`. | Seguridad | Arkitecto |
 | P-24 | Agregados diarios de métricas si se superan ~250 mil eventos/mes (hoy 90 d con 1 M eventos = 2,7 s, con caché de 60 s). | Rendimiento | Arkitecto |
@@ -29,7 +29,7 @@
 | P-32 | Píxeles: Andrés debe dar los IDs (Meta, TikTok, GA4, Google Ads) y los tokens de la API de conversiones (se guardan en ~/.config/live247, nunca en el chat). Probar con «Probar eventos» de Meta y TikTok. | D-43 | Andrés |
 | P-33 | Aviso de privacidad / cookies: debe mencionar los píxeles de Meta, TikTok y Google y la cookie lv_s (amplía P-25). | D-43 | Andrés |
 | P-34 | Integración Pancake: (1) probar en Pancake la integración nativa Dropi (pedido creado en POS → ¿llega a Dropi? ¿vuelve la guía?); (2) crear pedido por API POS (`POST /shops/{id}/orders`, api_key de tienda = acceso admin total) con cola outbox + dedupe por custom_id; (3) confirmación WhatsApp: secuencia POS→Botcake por estado o send_flow de Botcake con botones → nuestro backend → PUT estado POS. Requiere: tienda/página de prueba, api_key en ~/.config/live247, plantilla utility aprobada, Botcake Pro + WABA. Informes en investigaciones/pancake/. | Andrés | Andrés |
-| P-35 | Texto de autorización (Ley 1581) debe nombrar la marca y WhatsApp como canal de confirmación (opt-in exigido por Meta). | D-42 | Arkitecto |
+| P-35 | ✅ Texto por defecto del pedido: «Autorizo a {marca} … para contactarme por WhatsApp para confirmarlo …» (campañas nuevas; las existentes conservan el suyo). La validez legal la revisa cada marca (P-46). | D-42 | — |
 | P-36 | Integración con la tienda (plan L-A a L-F de RESPUESTA-LIVE-v1): SKU por variante, outbox, política de la tienda, consulta de estados, supresión firmada y simulador de la tienda. Bloquea: respuesta de la tienda sobre L-1/L-2 (recargo por talla y upsell en promociones). | Contrato v1 | Arkitecto |
 
 | P-38 | Botcake: Andrés crea el flujo con la plantilla de WhatsApp aprobada (variables {{link}}, {{producto}}, {{marca}}) y da el ID del flujo; el token y el ID de la página se guardan en ~/.config/live247 (BOTCAKE_PAGE_<CLAVE>, BOTCAKE_TOKEN_<CLAVE>). Probar con un número propio que nunca escribió (envío a número nuevo: PROBABLE según la documentación). | D-52 | Andrés |
