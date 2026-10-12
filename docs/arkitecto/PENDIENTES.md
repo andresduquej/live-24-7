@@ -41,4 +41,4 @@
 | P-44 | Upsell de la demo: un solo precio en Live y en la tienda ($12.900 frente a $25.000) y el mismo SKU (P57 de la tienda). | RESPUESTA-2 | Andrés |
 | P-45 | Tienda: confirmar contratos N1 (zonas) y N2 (catálogo de upsell con interruptor); luego Live implementa el selector de productos y la lectura de zonas. | RESPUESTA-LIVE-2 §5 | Tienda → Arkitecto |
 | P-46 | Andrés: revisar el texto de autorización de las campañas que tienen texto propio (debe mencionar la medición de anuncios si hay píxeles con API de servidor, D-57) y su aviso de privacidad. | A12-04 | Andrés |
-| P-47 | Accesibilidad del checkout (A12-09): errores conectados a lectores de pantalla, foco en la ventana de gracias, selector de color del editor en iOS. | A-012 | Arkitecto |
+| P-47 | ✅ Hecho (errores con aria-describedby y foco, foco en gracias, selector de color 16 px). Accesibilidad del checkout (A12-09): errores conectados a lectores de pantalla, foco en la ventana de gracias, selector de color del editor en iOS. | A-012 | Arkitecto |

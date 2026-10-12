@@ -547,6 +547,18 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       }));
     },
 
+    async brandLiveSummary(brandId, since, until) {
+      if (!isId(brandId)) return [];
+      const rows = await json<Row[]>(
+        await call("rpc/brand_live_summary", { method: "POST", body: JSON.stringify({ p_brand: brandId, p_since: since.toISOString(), p_until: until.toISOString() }) }),
+        "resumen de lives",
+      );
+      return rows.map((r) => ({
+        slug: String(r.slug), nombre: String(r.nombre), estado: String(r.estado), visitas: Number(r.visitas), pedidos: Number(r.pedidos),
+        ventasCop: Number(r.ventas_cop), upsellPct: Number(r.upsell_pct), creado: String(r.creado),
+      }));
+    },
+
     async listCampaigns(): Promise<CampaignSummary[]> {
       const rows = await json<Row[]>(
         await call("campaigns?select=id,slug,internal_name,status,brands(name),products(name,price_cop)&order=created_at.desc&limit=500"),

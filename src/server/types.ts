@@ -17,6 +17,8 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const EVENT_TYPES = ["view", "play", "ended", "replay", "store_click", "form_submit", "wa_click", "watch"] as const;
 
 /** Embudo por campaña: sesiones únicas por paso; minutos vistos; pedidos según la tabla de pedidos. */
+export type BrandLive = { slug: string; nombre: string; estado: string; visitas: number; pedidos: number; ventasCop: number; upsellPct: number; creado: string };
+
 export type CampaignMetrics = {
   campaignId: string;
   slug: string;
@@ -172,6 +174,8 @@ export interface Store {
   /** Pedidos enviados con estado no final, de los últimos 30 días, sin consultar hace 10 min. */
   ordersToPoll(limit: number): Promise<{ id: string; requestId: string; brandId: string; storeKey: string | null }[]>;
   integratedBrands(): Promise<{ id: string; storeKey: string }[]>;
+  /** Resumen agregado de los lives de una marca (sección «🔴 Live» del panel de la tienda). */
+  brandLiveSummary(brandId: string, since: Date, until: Date): Promise<BrandLive[]>;
   /** Registra una firma; false si ya se usó. */
   useNonce(sigHash: string, ttlSeconds: number): Promise<boolean>;
   suppressSubject(brandId: string, orderCode: string | null, phone: string | null): Promise<number>;

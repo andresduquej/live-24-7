@@ -180,7 +180,7 @@ a{color:inherit}
 
 .colors{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .color{flex-direction:row!important;align-items:center;gap:8px!important;font-size:14px}
-.color input[type=color]{width:42px;height:32px;padding:0;border:1px solid #ccc;border-radius:8px;background:none}
+.color input[type=color]{width:42px;height:32px;font-size:16px;padding:0;border:1px solid #ccc;border-radius:8px;background:none}
 .fieldrow{display:flex;gap:10px;align-items:center}
 .fieldrow input:not([type=checkbox]){flex:1}
 .hostav{background:var(--lv-primary,#ff2d55);color:var(--lv-primary-text,#fff)}

@@ -130,7 +130,7 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
         {Array.from({ length: 12 }, (_, i) => <i key={i} style={{ ["--a" as string]: `${i * 30}deg` }} />)}
         <span className="co-check"><Icon d={I.check} size={40} /></span>
       </div>
-      <h2>{t.title}</h2>
+      <h2 tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })} style={{ outline: "none" }}>{t.title}</h2>
       <p className="co-msg">{msg}</p>
       <div className="co-receipt">
         <div className="r-head"><span>Pedido</span><strong>{data.code}</strong></div>
@@ -236,7 +236,11 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
     setErrors(found);
     if (steps && found.items) setPhase("offer");
     if (Object.keys(found).length) {
-      setTimeout(() => rootRef.current?.querySelector("[aria-invalid=true]")?.scrollIntoView({ block: "center", behavior: "smooth" }), 30);
+      setTimeout(() => {
+        const el = rootRef.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+        el?.scrollIntoView({ block: "center", behavior: "smooth" });
+        el?.focus({ preventScroll: true });
+      }, 30);
       return;
     }
     requestId.current ??= newRequestId();
@@ -299,9 +303,9 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
         <span className="co-lbl">{F[k].label}{(k === "complemento" || k === "correo") && !/opcional/i.test(F[k].label) ? <em> (opcional)</em> : null}</span>
         <span className={`co-input${err ? " bad" : ""}`}>
           <Icon d={FIELD_ICON[k]} />
-          <input name={k} autoComplete={extra.autoComplete} inputMode={extra.inputMode} placeholder={extra.placeholder} aria-invalid={Boolean(err)} onFocus={touch} />
+          <input name={k} autoComplete={extra.autoComplete} inputMode={extra.inputMode} placeholder={extra.placeholder} aria-invalid={Boolean(err)} aria-describedby={err ? `err-${k}` : undefined} onFocus={touch} />
         </span>
-        {err && <span className="co-err">{err}</span>}
+        {err && <span className="co-err" id={`err-${k}`}>{err}</span>}
       </label>
     );
   }
@@ -322,7 +326,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
         <ThanksCard data={placed} brand={brand} design={design} whatsapp={whatsapp} showWhatsapp={showWhatsapp && design.thanks.showWhatsapp} slug={slug} storeUrl={storeUrl} storeLabel={storeLabel} onClose={onDone} />
       )}
       {phase === "done" && placed && !onDone && (
-        <div className="co-modal" role="dialog" aria-modal="true" aria-label={design.thanks.title}>
+        <div className="co-modal" role="dialog" aria-modal="true" aria-label={design.thanks.title} tabIndex={-1} ref={(el) => el?.focus()}>
           <div className="co-modal-card">
             <ThanksCard data={placed} brand={brand} design={design} whatsapp={whatsapp} showWhatsapp={showWhatsapp && design.thanks.showWhatsapp} slug={slug} storeUrl={storeUrl} storeLabel={storeLabel} onClose={() => window.location.reload()} />
           </div>
@@ -422,7 +426,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
                   ))}
                 </div>
               )}
-              {errors.items && <span className="co-err">{errors.items}</span>}
+              {errors.items && <span className="co-err" role="alert">{errors.items}</span>}
             </section>
           )}
 
@@ -443,37 +447,37 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
                 <span className="co-lbl">{F.departamento.label}</span>
                 <span className={`co-input${errors.departamento ? " bad" : ""}`}>
                   <Icon d={I.map} />
-                  <select name="departamento" value={dpto} onChange={(e) => setDpto(e.target.value)} aria-invalid={Boolean(errors.departamento)} className={dpto ? "" : "empty"}>
+                  <select name="departamento" value={dpto} onChange={(e) => setDpto(e.target.value)} aria-invalid={Boolean(errors.departamento)} aria-describedby={errors.departamento ? "err-departamento" : undefined} className={dpto ? "" : "empty"}>
                     <option value="">Elige…</option>
                     {departamentosFor(design.coverage).map((d) => <option key={d}>{d}</option>)}
                   </select>
                 </span>
-                {errors.departamento && <span className="co-err">{errors.departamento}</span>}
+                {errors.departamento && <span className="co-err" id="err-departamento">{errors.departamento}</span>}
               </label>
               <label className="co-field">
                 <span className="co-lbl">{F.municipio.label}</span>
                 <span className={`co-input${errors.municipio ? " bad" : ""}`}>
                   <Icon d={I.pin} />
-                  <select name="municipio" key={dpto} disabled={!dpto} aria-invalid={Boolean(errors.municipio)}>
+                  <select name="municipio" key={dpto} disabled={!dpto} aria-invalid={Boolean(errors.municipio)} aria-describedby={errors.municipio ? "err-municipio" : undefined}>
                     <option value="">{dpto ? "Elige…" : "—"}</option>
                     {municipioOptions(dpto, design.coverage).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                 </span>
-                {errors.municipio && <span className="co-err">{errors.municipio}</span>}
+                {errors.municipio && <span className="co-err" id="err-municipio">{errors.municipio}</span>}
               </label>
             </div>
             {field("direccion", { autoComplete: "street-address", placeholder: "Calle 10 # 20-30" })}
             {field("complemento", { autoComplete: "address-line2", placeholder: "Apto, barrio, referencia" })}
             {field("correo", { autoComplete: "email", inputMode: "email", placeholder: "tucorreo@ejemplo.com" })}
             <label className={`co-consent${errors.consent ? " bad" : ""}`}>
-              <input type="checkbox" name="consent" aria-invalid={Boolean(errors.consent)} />
+              <input type="checkbox" name="consent" aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? "err-consent" : undefined} />
               <span className="box" aria-hidden="true"><Icon d={I.check} size={14} /></span>
               <span className="c-tx">
                 {consentText}
                 {design.policyUrl && <> <a href={design.policyUrl} target="_blank" rel="noopener noreferrer">Ver política</a></>}
               </span>
             </label>
-            {errors.consent && <span className="co-err">{errors.consent}</span>}
+            {errors.consent && <span className="co-err" id="err-consent">{errors.consent}</span>}
           </section>
 
           <footer className="co-foot">

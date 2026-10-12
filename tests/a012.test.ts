@@ -53,3 +53,13 @@ test("A12-02: tras «No, gracias» o con la conversión enviada, el upsell ya no
   assert.equal(await s.addUpsell(ok.id, "Collar", 12900, 900), 99900 + 12900);
   assert.equal(await s.addUpsell(ok.id, "Collar", 12900, 900), null); // una sola vez
 });
+
+test("resumen de lives por marca (sección «🔴 Live» de la tienda): solo su marca y cifras agregadas", opts, async () => {
+  const s = createSupabaseStore({ restUrl: url!, key: "local" });
+  const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const rows = await s.brandLiveSummary(c.brandId, new Date(Date.now() - 86_400_000), new Date(Date.now() + 60_000));
+  const me = rows.find((r) => r.slug === "demo-bebes")!;
+  assert.ok(me && me.pedidos >= 1 && me.ventasCop >= 99900);
+  assert.deepEqual(Object.keys(me).sort(), ["creado", "estado", "nombre", "pedidos", "slug", "upsellPct", "ventasCop", "visitas"]);
+  assert.equal((await s.brandLiveSummary(randomUUID(), new Date(0), new Date())).length, 0);
+});

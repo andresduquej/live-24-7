@@ -229,6 +229,21 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
         .slice(0, limit)
         .map((o) => ({ id: o.id, requestId: o.requestId, brandId: o.brandId, storeKey: brandKeys.get(o.brandId) ?? null }));
     },
+    async brandLiveSummary(brandId, since, until) {
+      const t0 = since.getTime(), t1 = until.getTime();
+      return drafts
+        .filter((d) => d.brand.id === brandId)
+        .map((d) => {
+          const os = orders.filter((o) => o.campaignId === d.id && !["cancelado", "rechazado"].includes(o.status) && Date.parse(o.createdAt) >= t0 && Date.parse(o.createdAt) < t1);
+          const up = os.filter((o) => (o.upsellCop ?? 0) > 0).length;
+          return {
+            slug: d.slug, nombre: d.internalName, estado: d.status ?? "draft",
+            visitas: new Set(events.filter((e) => e.campaignId === d.id && e.type === "view" && e.at >= t0 && e.at < t1).map((e) => e.sessionId)).size,
+            pedidos: os.length, ventasCop: os.reduce((n, o) => n + o.totalCop, 0), upsellPct: os.length ? Math.round((1000 * up) / os.length) / 10 : 0,
+            creado: new Date(0).toISOString(),
+          };
+        });
+    },
     async integratedBrands() {
       return [...brandKeys.entries()].map(([id, storeKey]) => ({ id, storeKey }));
     },
