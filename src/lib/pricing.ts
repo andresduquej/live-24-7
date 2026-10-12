@@ -101,6 +101,12 @@ export function normalizeOptions(raw: unknown, unitCop: number): ProductOptions 
 export const sizeExtraOf = (o: ProductOptions, size: string) => o.sizeExtra?.[size] ?? 0;
 
 /** Suma los recargos de talla de las unidades elegidas al precio del paquete (D-45). */
+/** Oferta con cuenta regresiva vencida (D-60): cada unidad sube `extra`; el descuento del pack se conserva. */
+export function afterFlash(q: Quote, extra: number): Quote {
+  if (extra <= 0) return q;
+  return { ...q, unitCop: q.unitCop + extra, subtotalCop: q.subtotalCop + q.qty * extra, totalCop: q.totalCop + q.qty * extra };
+}
+
 export function withExtras(q: Quote, o: ProductOptions, items: OrderItem[]): Quote {
   const extras = items.slice(0, q.qty).reduce((a, it) => a + sizeExtraOf(o, it.size), 0);
   return { ...q, extrasCop: extras, totalCop: q.totalCop + extras };

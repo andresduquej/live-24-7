@@ -84,10 +84,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: msg, errors: { youtubeId: msg } }, { status: 422 });
     }
   }
+  if (draft.status === "published" && draft.experience.flash.enabled && draft.experience.flash.mode === "precio" && draft.experience.flash.afterPriceCop <= draft.product.priceCop) {
+    const msg = "Cuenta regresiva: el precio de después debe ser mayor que el precio del live";
+    return NextResponse.json({ message: msg, errors: { flash: msg } }, { status: 422 });
+  }
   // Marca integrada con la tienda: no se publica sin SKU para cada talla/color y para el upsell (contrato §7).
   if (draft.status === "published" && draft.brand.id) {
     try {
       const integrated = (await getStore().integratedBrands()).some((b) => b.id === draft.brand.id);
+      // Oferta con cuenta regresiva que sube el precio (D-60): el precio de después debe ser mayor; con la tienda
+      // integrada aún no (la tienda calcula el total con sus propios precios: daría 409).
+      const fl = draft.experience.flash;
+      if (fl.enabled && fl.mode === "precio") {
+        const msg = integrated ? "Esta marca vende por la tienda: la cuenta regresiva que sube el precio aún no está disponible (usa «Vuelve a empezar»)" : null;
+        if (msg) return NextResponse.json({ message: msg, errors: { flash: msg } }, { status: 422 });
+      }
       if (integrated) {
         const missing = missingSkus(draft.product.options);
         const upsellMissing = draft.experience.form.upsell.enabled && !draft.experience.form.upsell.sku;

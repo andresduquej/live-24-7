@@ -6,8 +6,9 @@
 import { newRequestId } from "@/lib/uuid";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { departamentosFor, municipioOptions, normalizeOrder, orderWhatsappText, validateOrder, whatsappLink, type OrderErrors, type OrderInput } from "@/lib/order";
-import { emptyOptions, packChoices, quote, sizeExtraOf, validateItems, withExtras, type OrderItem, type ProductOptions, type Quote } from "@/lib/pricing";
-import { defaultForm, textHash, type FieldKey, type FormDesign } from "@/lib/experience";
+import { afterFlash, emptyOptions, packChoices, quote, sizeExtraOf, validateItems, withExtras, type OrderItem, type ProductOptions, type Quote } from "@/lib/pricing";
+import { defaultForm, flashExtraCop, textHash, type FieldKey, type Flash, type FormDesign } from "@/lib/experience";
+import { ensureFlash, type FlashTicket } from "@/lib/flashClient";
 import { designStyle } from "@/lib/formStyle";
 import { formatCop } from "@/lib/campaigns";
 import { track } from "@/lib/track";
@@ -26,6 +27,8 @@ type Props = {
   design?: FormDesign;
   /** Fotos del producto (vitrina de la campaña). */
   images?: string[];
+  /** Oferta con cuenta regresiva (D-60): en modo «precio», al vencer cada unidad pasa al precio de después. */
+  flash?: Flash;
   storeUrl?: string;
   storeLabel?: string;
   /** Dentro del live: las gracias se muestran en la misma ventana y al cerrar se sigue viendo el video. */
@@ -156,12 +159,27 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
   );
 }
 
-export default function OrderForm({ slug, brand, product, description, priceCop = 0, options = emptyOptions(), whatsapp, showForm, showWhatsapp, design = defaultForm(), images = [], storeUrl, storeLabel, onDone }: Props) {
-  const choices = packChoices(options, priceCop);
+export default function OrderForm({ slug, brand, product, description, priceCop = 0, options = emptyOptions(), whatsapp, showForm, showWhatsapp, design = defaultForm(), images = [], flash, storeUrl, storeLabel, onDone }: Props) {
+  // D-60: mientras el permiso del visitante esté vigente vale el precio del live; si no, el de después.
+  const fxMax = flash ? flashExtraCop(flash, priceCop) : 0;
+  const [ticket, setTicket] = useState<FlashTicket | null>(null);
+  const [, setNow] = useState(0);
+  useEffect(() => {
+    if (fxMax > 0) void ensureFlash(slug).then(setTicket);
+  }, [fxMax, slug]);
+  useEffect(() => {
+    if (!ticket || fxMax <= 0) return;
+    const ms = ticket.endsAt - Date.now();
+    if (ms <= 0) return;
+    const t = setTimeout(() => setNow(Date.now()), Math.min(ms + 50, 2_147_000_000));
+    return () => clearTimeout(t);
+  }, [ticket, fxMax]);
+  const fx = fxMax > 0 && !(ticket && Date.now() <= ticket.endsAt) ? fxMax : 0;
+  const choices = packChoices(options, priceCop).map((c) => afterFlash(c, fx));
   const hasPick = options.tiers.length > 0 || options.sizes.length > 0 || options.colors.length > 0;
   const [qty, setQty] = useState(1);
   const [items, setItems] = useState<OrderItem[]>([{ size: "", color: "" }]);
-  const q = withExtras(quote(options, priceCop, qty) ?? choices[0], options, items); // + recargos por talla (D-45)
+  const q = withExtras(afterFlash(quote(options, priceCop, qty) ?? packChoices(options, priceCop)[0], fx), options, items); // + recargos por talla (D-45)
   const F = design.fields;
   const U = design.upsell;
   const steps = design.flow === "steps" && hasPick;
@@ -252,7 +270,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
       const res = await fetch("/api/solicitudes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true, ref: storedRef(), policyVersion: design.policyVersion, consentHash: design.policyVersion ? undefined : textHash(design.consent.replaceAll("{marca}", brand)) }),
+        body: JSON.stringify({ ...order, slug, requestId: requestId.current, qty: q.qty, items: hasPick ? items : [], expectedTotalCop: q.totalCop, consent: true, ref: storedRef(), flashToken: ticket?.token, policyVersion: design.policyVersion, consentHash: design.policyVersion ? undefined : textHash(design.consent.replaceAll("{marca}", brand)) }),
       });
       const data = await res.json();
       if (!res.ok) {

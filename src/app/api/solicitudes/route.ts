@@ -5,8 +5,9 @@ import { daneCode, tiendaConfig } from "@/server/tienda";
 import { storePolicyFor } from "@/server/storePolicy";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
-import { legalText, textHash } from "@/lib/experience";
-import { quote, validateItems, withExtras } from "@/lib/pricing";
+import { flashExtraCop, legalText, textHash } from "@/lib/experience";
+import { flashActive } from "@/server/flashToken";
+import { afterFlash, quote, validateItems, withExtras } from "@/lib/pricing";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { CodeConflictError } from "@/server/supabaseStore";
 import { publicOrigin } from "@/server/domains";
@@ -49,7 +50,10 @@ export async function POST(req: Request) {
     if (!q0) return NextResponse.json({ message: "Ese paquete ya no está disponible.", stale: true }, { status: 409 });
     const { items, error } = validateItems(p.options, q0.qty, body.items);
     if (error) return NextResponse.json({ message: error, errors: { items: error } }, { status: 422 });
-    const q = withExtras(q0, p.options, items); // recargos por talla (D-45)
+    // Oferta con cuenta regresiva vencida (D-60): sin permiso válido del visitante, cada unidad pasa al precio de después.
+    const fxMax = flashExtraCop(campaign.experience.flash, p.priceCop);
+    const fx = fxMax > 0 && !flashActive(body.flashToken, campaign.id) ? fxMax : 0;
+    const q = withExtras(afterFlash(q0, fx), p.options, items); // recargos por talla (D-45)
     // Reintento de una solicitud ya registrada (A13-01/02/09): ANTES de las comprobaciones de cambios, para que un
     // reintento legítimo por red no termine en un pedido duplicado. Igual → el pedido guardado; distinto → 409.
     const prev = await store.findOrderByRequest(requestId);
@@ -100,7 +104,7 @@ export async function POST(req: Request) {
     };
     const base = {
       ...order, requestId, campaignId: campaign.id, brandId: campaign.brandId,
-      priceCop: p.priceCop, quantity: q.qty, items, discountCop: q.discountCop, extrasCop: q.extrasCop ?? 0, totalCop: q.totalCop, consent,
+      priceCop: p.priceCop + fx, quantity: q.qty, items, discountCop: q.discountCop, extrasCop: q.extrasCop ?? 0, totalCop: q.totalCop, consent,
       daneCode: daneCode(order.departamento, order.municipio),
       refCode: typeof body.ref === "string" && /^[a-z0-9]{10}$/.test(body.ref) && (await store.refBelongs(body.ref, campaign.brandId).catch(() => false)) ? body.ref : null,
       // Marca integrada: el pedido se encola para la tienda en la misma transacción; con upsell, al cerrarse su ventana.

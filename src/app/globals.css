@@ -295,3 +295,4 @@ a{color:inherit}
 @media (prefers-reduced-motion:reduce){.pcard{animation:none}}
 .co-gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 0 12px;padding-bottom:4px}
 .co-gallery img{flex:none;width:118px;height:118px;object-fit:cover;border-radius:12px;scroll-snap-align:start;background:#f3f3f5}
+.pflash.over{background:#555;color:#fff}

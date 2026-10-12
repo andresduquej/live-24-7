@@ -75,6 +75,12 @@ export type FormDesign = {
 };
 
 /** IDs públicos de píxeles (los tokens de servidor van en ~/.config/live247, nunca aquí). */
+/** Cuenta regresiva (D-60). mode «reinicia»: al llegar a cero vuelve a empezar y el precio no cambia.
+ *  mode «precio»: el precio del live vale mientras corre la cuenta; al llegar a cero cada unidad pasa a afterPriceCop
+ *  (lo hace cumplir el servidor con un permiso firmado por visitante). */
+export const FLASH_MODES = ["reinicia", "precio"] as const;
+export type Flash = { enabled: boolean; startAt: number; minutes: number; text: string; mode: (typeof FLASH_MODES)[number]; afterPriceCop: number; endedText: string };
+
 export type Showcase = { images: string[]; compareAtCop: number; badge: string; card: boolean; cardAt: number; buyLabel: string };
 export const SHOWCASE_MAX_IMAGES = 6;
 
@@ -115,7 +121,7 @@ export type Experience = {
   /** Vitrina del producto (P-28): fotos (en la tarjeta y en el pedido), precio antes y tarjeta fijada sobre el live. */
   showcase: Showcase;
   /** Oferta con cuenta regresiva por visitante (P-28). Simulación editable (D-33): no cambia el precio. */
-  flash: { enabled: boolean; startAt: number; minutes: number; text: string };
+  flash: Flash;
   cta: { label: string; action: CtaAction; url: string };
   end: {
     title: string;
@@ -266,7 +272,7 @@ export function defaultExperience(): Experience {
     },
     chat: { enabled: true, placeholder: "Escribe algo…" },
     showcase: { images: [], compareAtCop: 0, badge: "🔥 Oferta del live", card: true, cardAt: 4, buyLabel: "Comprar" },
-    flash: { enabled: false, startAt: 20, minutes: 10, text: "⚡ Oferta del live · tiempo en vivo" },
+    flash: { enabled: false, startAt: 20, minutes: 10, text: "⚡ Oferta del live · tiempo en vivo", mode: "reinicia", afterPriceCop: 0, endedText: "La oferta del live terminó" },
     cta: { label: "🛍 Pedir aquí", action: "form", url: "" },
     end: {
       title: "El live terminó",
@@ -321,7 +327,21 @@ function normalizeFlash(raw: unknown, d: Experience["flash"]): Experience["flash
     startAt: int(r.startAt, 0, 3600, d.startAt),
     minutes: int(r.minutes, 1, 120, d.minutes),
     text: text(r.text, d.text, 40) || d.text,
+    mode: pick(r.mode, FLASH_MODES, d.mode),
+    afterPriceCop: int(r.afterPriceCop, 0, 50_000_000, 0),
+    endedText: text(r.endedText, d.endedText, 40) || d.endedText,
   };
+}
+
+/** Recargo por unidad cuando terminó la oferta con cuenta regresiva (0 si no aplica). */
+export const flashExtraCop = (f: Flash, priceCop: number) =>
+  f.enabled && f.mode === "precio" && f.afterPriceCop > priceCop ? f.afterPriceCop - priceCop : 0;
+
+/** Segundos que faltan en el modo «reinicia»: la cuenta vuelve a empezar al llegar a cero. */
+export function flashLoopLeft(minutes: number, startedAtMs: number, now = Date.now()): number {
+  const period = minutes * 60;
+  const el = Math.max(0, Math.floor((now - startedAtMs) / 1000));
+  return period - (el % period);
 }
 
 /** Segundos restantes de la oferta para un visitante que la vio empezar en startedAtMs (null = terminó). */

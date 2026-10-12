@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import MuxVideo from "@mux/mux-video-react";
 import { formatCop, type Campaign } from "@/lib/campaigns";
-import { flashLeft } from "@/lib/experience";
+import { flashExtraCop, flashLoopLeft } from "@/lib/experience";
+import { ensureFlash, type FlashTicket } from "@/lib/flashClient";
 import { dueComments, formatViewers, greetingMsg, joinMsg, nextJoinDelay, nextViewers, randomNumber, scheduledMsg, startViewers, viewerName, type FeedMsg } from "@/lib/liveFeed";
 import { whatsappLink } from "@/lib/order";
 import Sheet from "./Sheet";
@@ -36,13 +37,19 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
 
   useEffect(() => track(slug, "view"), [slug]);
 
-  // Oferta con cuenta regresiva (P-28): empieza para cada visitante al llegar al segundo configurado y
-  // sobrevive a recargar la página (sessionStorage). Al terminar solo desaparece: el precio no cambia.
+  // Oferta con cuenta regresiva (P-28, D-60). «reinicia»: al llegar a cero vuelve a empezar, el precio no cambia.
+  // «precio»: el servidor fija el fin de la oferta del visitante (permiso firmado); al vencer, sube el precio.
   const fl = exp.flash;
-  const [flashStart, setFlashStart] = useState<number | null>(null);
-  const [, setTick] = useState(0);
+  const priceCop = campaign.product.priceCop;
+  const fxMax = flashExtraCop(fl, priceCop);
+  const precio = fxMax > 0;
+  const [ticket, setTicket] = useState<FlashTicket | null>(null);
   useEffect(() => {
-    if (!fl.enabled || flashStart !== null || time < fl.startAt) return;
+    if (precio) void ensureFlash(slug).then(setTicket);
+  }, [precio, slug]);
+  const [flashStart, setFlashStart] = useState<number | null>(null);
+  useEffect(() => {
+    if (!fl.enabled || precio || flashStart !== null || time < fl.startAt) return;
     const k = `lv_flash_${slug}`;
     let at = Date.now();
     try {
@@ -52,17 +59,24 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
       else localStorage.setItem(k, String(at));
     } catch {}
     setFlashStart(at);
-  }, [fl.enabled, fl.startAt, time, flashStart, slug]);
-  const flashSec = fl.enabled && flashStart !== null ? flashLeft(fl.minutes, flashStart) : null;
+  }, [fl.enabled, precio, fl.startAt, time, flashStart, slug]);
+  const [, setTick] = useState(0);
   useEffect(() => {
-    if (flashSec === null) return;
+    if (!fl.enabled) return;
     const t = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(t);
-  }, [flashSec === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fl.enabled]);
+  let flashSec: number | null = null;
+  let flashOver = false;
+  if (fl.enabled && precio && ticket) {
+    const left = Math.ceil((ticket.endsAt - Date.now()) / 1000);
+    if (left <= 0) flashOver = true;
+    else if (time >= fl.startAt) flashSec = left;
+  } else if (fl.enabled && !precio && flashStart !== null) flashSec = flashLoopLeft(fl.minutes, flashStart);
   const sc = exp.showcase;
   const showCard = sc.card && time >= sc.cardAt;
-  const priceCop = campaign.product.priceCop;
-  const compareAt = sc.compareAtCop > priceCop ? sc.compareAtCop : 0;
+  const shownPrice = flashOver ? priceCop + fxMax : priceCop;
+  const compareAt = !flashOver && sc.compareAtCop > priceCop ? sc.compareAtCop : 0;
   // Píxeles de la campaña (solo si tiene IDs). La vista del producto cuenta cuando el video arranca.
   useEffect(() => {
     // El enlace personal (?r=) se guarda y se quita de la URL antes de cargar los píxeles (A11-13).
@@ -429,7 +443,8 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
         )}
 
         {!ended && showCard && (
-          <button type="button" className="pcard" onClick={openCta} aria-label={`${campaign.product.name}, ${formatCop(priceCop)}. ${sc.buyLabel}`}>
+          <button type="button" className="pcard" onClick={openCta} aria-label={`${campaign.product.name}, ${formatCop(shownPrice)}. ${sc.buyLabel}`}>
+            {flashOver && <span className="pflash over">{fl.endedText}</span>}
             {flashSec !== null && (
               <span className="pflash" role="timer">
                 {fl.text} <b>{String(Math.floor(flashSec / 60)).padStart(2, "0")}:{String(flashSec % 60).padStart(2, "0")}</b>
@@ -440,10 +455,10 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
               {compareAt > 0 && <em className="poff">-{Math.round((1 - priceCop / compareAt) * 100)}%</em>}
             </span>
             <span className="pinfo">
-              {sc.badge && <span className="pbadge">{sc.badge}</span>}
+              {sc.badge && !flashOver && <span className="pbadge">{sc.badge}</span>}
               <span className="pname">{campaign.product.name}</span>
               <span className="pprice">
-                {priceCop > 0 && <b>{formatCop(priceCop)}</b>}
+                {shownPrice > 0 && <b>{formatCop(shownPrice)}</b>}
                 {compareAt > 0 && <s>{formatCop(compareAt)}</s>}
               </span>
             </span>
@@ -516,7 +531,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
 
       {sheet?.kind === "form" && (
         <Sheet title={campaign.brand} onClose={() => setSheet(null)} aside={<span className="sheetsafe">🔒 Pagas al recibir</span>}>
-          <OrderForm description={campaign.product.description} slug={slug} brand={campaign.brand} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} design={exp.form} images={sc.images} storeUrl={exp.end.storeUrl} storeLabel={exp.end.storeLabel} onDone={() => setSheet(null)} />
+          <OrderForm description={campaign.product.description} slug={slug} brand={campaign.brand} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} design={exp.form} images={sc.images} flash={fl} storeUrl={exp.end.storeUrl} storeLabel={exp.end.storeLabel} onDone={() => setSheet(null)} />
         </Sheet>
       )}
       {sheet?.kind === "notify" && (

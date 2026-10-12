@@ -336,7 +336,36 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
               </label>
             </div>
             {txt("Texto", "flash.text", x.flash.text)}
-            <p className="hint">Cada visitante ve su propia cuenta desde que llega a ese segundo (no se reinicia al recargar). Al terminar solo desaparece: el precio no cambia.</p>
+            <p className="hint"><strong>Al llegar a cero</strong></p>
+            <div className="flowpick">
+              {([["reinicia", "Vuelve a empezar", "El precio no cambia; la cuenta arranca de nuevo"], ["precio", "Sube el precio", "El precio del live solo vale mientras corre la cuenta"]] as const).map(([k, t, sub]) => (
+                <button type="button" key={k} className={`flowopt${x.flash.mode === k ? " on" : ""}`} onClick={() => setExp("flash.mode", k)}>
+                  <strong>{t}</strong>
+                  <span>{sub}</span>
+                </button>
+              ))}
+            </div>
+            {x.flash.mode === "precio" && (
+              <>
+                <div className="colors">
+                  <label>
+                    Precio por unidad después (COP) <small>Hoy en el live: {formatCop(d.product.priceCop || 0)}</small>
+                    <input type="number" min={0} step={100} value={x.flash.afterPriceCop || ""} placeholder="Ej. 29900" onChange={(e) => setExp("flash.afterPriceCop", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+                  </label>
+                  <label>
+                    Texto al terminar
+                    <input value={x.flash.endedText} maxLength={40} onChange={(e) => setExp("flash.endedText", e.target.value)} />
+                  </label>
+                </div>
+                {x.flash.afterPriceCop > 0 && d.product.priceCop > 0 && (
+                  <p className="hint">
+                    Al terminar, cada unidad sube {formatCop(Math.max(0, x.flash.afterPriceCop - d.product.priceCop))} (también en los packs). Cada visitante tiene su propia cuenta; el servidor la hace cumplir.
+                  </p>
+                )}
+                {err("flash")}
+              </>
+            )}
+            {x.flash.mode === "reinicia" && <p className="hint">Cada visitante ve su propia cuenta desde que llega a ese segundo; al llegar a cero vuelve a empezar. El precio no cambia.</p>}
           </>
         )}
       </fieldset>
