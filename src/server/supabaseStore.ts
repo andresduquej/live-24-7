@@ -301,20 +301,17 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     },
     async freezeOutboxBody(orderId, body, owner) {
       if (!isId(orderId) || !isId(owner)) throw new StoreError("id no válido");
-      // A18-01: solo si el envío sigue abierto (una supresión lo cierra y quita el arriendo).
-      const res = await call(`store_outbox?order_id=eq.${orderId}&body=is.null&locked_by=eq.${owner}&done_at=is.null`, {
-        method: "PATCH", body: JSON.stringify({ body }), prefer: "return=representation",
-      });
-      const rows = await json<Row[]>(res, "congelar envío");
-      if (rows[0]) return rows[0].body as Record<string, unknown>;
-      // Otro lo congeló primero (o ya no es nuestro, o se cerró): se usa el que quedó guardado solo si sigue abierto y es nuestro.
-      const again = await json<Row[]>(await call(`store_outbox?order_id=eq.${orderId}&select=body,locked_by,done_at`), "leer envío");
-      return again[0]?.locked_by === owner && again[0]?.done_at == null ? ((again[0].body as Record<string, unknown>) ?? null) : null;
+      // A18-01/A19-01: en la base y con su reloj: solo si el envío sigue abierto, es de este ciclo y el arriendo no venció.
+      // Si otro ya lo había congelado, devuelve ese mismo cuerpo (B9: los reintentos envían exactamente lo mismo).
+      const res = await call("rpc/outbox_freeze", { method: "POST", body: JSON.stringify({ p_order: orderId, p_owner: owner, p_body: body }) });
+      const v = await json<Record<string, unknown> | null>(res, "congelar envío");
+      return v && typeof v === "object" ? v : null;
     },
-    async outboxStillMine(orderId, owner) {
+    async outboxStillMine(orderId, owner, leaseSeconds = 300) {
       if (!isId(orderId) || !isId(owner)) return false;
-      const rows = await json<Row[]>(await call(`store_outbox?order_id=eq.${orderId}&locked_by=eq.${owner}&done_at=is.null&select=order_id`), "barrera de envío");
-      return rows.length === 1;
+      // A19-01: barrera atómica en la base: exige el arriendo vigente y lo renueva para la duración del envío.
+      const res = await call("rpc/outbox_fence", { method: "POST", body: JSON.stringify({ p_order: orderId, p_owner: owner, p_lease_seconds: leaseSeconds }) });
+      return (await json<boolean>(res, "barrera de envío")) === true;
     },
     async finishOutbox(orderId, r, owner) {
       if (!isId(orderId) || (owner && !isId(owner))) throw new StoreError("id no válido");
@@ -357,7 +354,8 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async ordersToPoll(limit) {
       const since = new Date(Date.now() - 30 * 86400_000).toISOString();
       const before = new Date(Date.now() - 10 * 60_000).toISOString();
-      const q = `orders?select=id,request_id,brand_id,brands(store_key)&store_state=eq.enviado&created_at=gt.${since}` +
+      // A19-02: un pedido suprimido ya no se consulta (la consulta volvería a guardar guía y rastreo).
+      const q = `orders?select=id,request_id,brand_id,brands(store_key)&store_state=eq.enviado&suppressed_at=is.null&created_at=gt.${since}` +
         `&and=(or(store_status.is.null,store_status.not.in.(entregado,rechazado,cancelado)),or(store_checked_at.is.null,store_checked_at.lt.${before}))` +
         `&order=store_checked_at.asc.nullsfirst&limit=${Math.min(limit, 50)}`;
       const rows = await json<Row[]>(await call(q), "pedidos a consultar");

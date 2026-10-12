@@ -179,8 +179,12 @@ export async function getPolicy(cfg: TiendaConfig, opts: { fetch?: Fetch; force?
 // Se consulta cada 10 min como la política; si la tienda no responde se usa la última conocida.
 export type StoreZones = { version: string; excluded: string[] };
 const zonesCache = new Map<string, { z: StoreZones; at: number }>();
+/** A19-05: si la tienda falló hace menos de 60 s no se le vuelve a esperar (el editor y el formulario no tardan 4 s cada vez). */
+export const ZONES_FAIL_TTL_MS = 60_000;
+const zonesFail = new Map<string, number>();
 export function clearZonesCache() {
   zonesCache.clear();
+  zonesFail.clear();
 }
 const CODE_TO_KEY = new Map<string, string>(Object.entries(DANE).map(([k, c]) => [c as string, k]));
 const DEP_BY_CODE = new Map<string, string>();
@@ -203,20 +207,24 @@ export async function getZones(cfg: TiendaConfig, opts: { fetch?: Fetch; force?:
   const cached = zonesCache.get(cfg.key);
   if (cached && !opts.force && now - cached.at < (opts.ttlMs ?? 600_000)) return cached.z;
   const hit = cached && now - cached.at <= ZONES_STALE_MAX_MS ? cached : undefined;
+  const failedAt = zonesFail.get(cfg.key);
+  if (!opts.force && failedAt !== undefined && now - failedAt < ZONES_FAIL_TTL_MS) return hit?.z ?? null;
+  const fail = () => (zonesFail.set(cfg.key, now), hit?.z ?? null);
   try {
     const res = await (opts.fetch ?? fetch)(`${cfg.url}/integracion/live/zonas`, {
       headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(4000), redirect: "error",
     });
-    if (!res.ok) return hit?.z ?? null;
+    if (!res.ok) return fail();
     const d = (await res.json()) as Record<string, unknown>;
     const list = Array.isArray(d.excluidos) ? d.excluidos.filter((x): x is string => typeof x === "string" && /^\d{2}(\d{3})?$/.test(x)).slice(0, 2000) : null;
     const version = typeof d.version === "string" ? d.version.trim().slice(0, 64) : "";
-    if (!list || !version) return hit?.z ?? null;
+    if (!list || !version) return fail();
     const z = { version, excluded: zonesToCoverage(list) };
     zonesCache.set(cfg.key, { z, at: now });
+    zonesFail.delete(cfg.key);
     return z;
   } catch {
-    return hit?.z ?? null;
+    return fail();
   }
 }
 

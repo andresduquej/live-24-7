@@ -213,13 +213,16 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     },
     async freezeOutboxBody(orderId, body, owner) {
       const o = outbox.get(orderId);
-      if (!o || o.done || o.owner !== owner) return null; // A18-01: cerrado por una supresión → no se vuelve a guardar
+      // A18-01/A19-01: cerrado por una supresión, de otro ciclo o con el arriendo vencido → no se guarda.
+      if (!o || o.done || o.owner !== owner || (o.lockedUntil ?? 0) <= Date.now()) return null;
       if (!o.body) o.body = body;
       return o.body;
     },
-    async outboxStillMine(orderId, owner) {
+    async outboxStillMine(orderId, owner, leaseSeconds = 300) {
       const o = outbox.get(orderId);
-      return Boolean(o && !o.done && o.owner === owner);
+      if (!o || o.done || o.owner !== owner || (o.lockedUntil ?? 0) <= Date.now()) return false;
+      o.lockedUntil = Date.now() + Math.max(leaseSeconds, 30) * 1000; // A19-01: se renueva para la duración del envío
+      return true;
     },
     async finishOutbox(orderId, r, owner) {
       const o = outbox.get(orderId);
@@ -243,12 +246,14 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     async updateStoreFields(orderId, f) {
       const o = orders.find((x) => x.id === orderId);
       if (!o) return;
-      for (const [k, v] of Object.entries(f)) if (v !== undefined) (o as Record<string, unknown>)[k] = v;
+      // A19-02: como la base (trigger orders_keep_suppressed): un pedido suprimido no recupera guía ni rastreo.
+      const blocked = o.suppressedAt ? ["storeGuide", "storeTrackingUrl"] : [];
+      for (const [k, v] of Object.entries(f)) if (v !== undefined && !blocked.includes(k)) (o as Record<string, unknown>)[k] = v;
     },
     async ordersToPoll(limit) {
       const since = Date.now() - 30 * 86400_000, before = Date.now() - 10 * 60_000;
       return orders
-        .filter((o) => o.storeState === "enviado" && Date.parse(o.createdAt) > since && !["entregado", "rechazado", "cancelado"].includes(o.storeStatus ?? "")
+        .filter((o) => o.storeState === "enviado" && !o.suppressedAt && Date.parse(o.createdAt) > since && !["entregado", "rechazado", "cancelado"].includes(o.storeStatus ?? "")
           && (!o.storeCheckedAt || Date.parse(o.storeCheckedAt) < before))
         .slice(0, limit)
         .map((o) => ({ id: o.id, requestId: o.requestId, brandId: o.brandId, storeKey: brandKeys.get(o.brandId) ?? null }));
@@ -345,6 +350,12 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
             suppressedAt: new Date().toISOString(), storeGuide: null, storeTrackingUrl: null,
             ...(o.storeState === "pendiente_envio" || o.storeState === "config" ? { storeState: "por_revisar" as const, storeError: "Datos suprimidos antes de enviar" } : {}) });
           const ob = outbox.get(o.id);
+          // A19-03: envío en curso (arriendo vigente con el cuerpo congelado): la tienda recibe la supresión después del pedido.
+          if (ob && !ob.done && ob.body && ob.owner && (ob.lockedUntil ?? 0) > Date.now() && brandKeys.has(brandId) && /^LV-[0-9A-F]{8}$/.test(o.code)) {
+            const sid = enqueueSuppression(brandId, drafts.find((d) => d.brand.id === brandId)?.brand.name ?? "", "pedido", o.code, 0);
+            const s = suppressions.find((x) => x.id === sid)!;
+            s.nextAt = Math.max(s.nextAt, (ob.lockedUntil ?? 0) + 30_000);
+          }
           if (ob) Object.assign(ob, { body: null, done: true, owner: undefined, lockedUntil: undefined }); // A18-01: también se quita el arriendo
           n++;
         }
@@ -391,7 +402,12 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     async suppressEmail(brandId, email) {
       const e = email.trim().toLowerCase();
       if (e.length > 254 || !/^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,63}$/.test(e)) throw new InvalidDataError("correo no válido");
-      const codes = orders.filter((o) => o.brandId === brandId && !(o as { suppressed?: boolean }).suppressed && (o.correo ?? "").toLowerCase() === e).map((o) => o.code);
+      const open = orders.filter((o) => o.brandId === brandId && !(o as { suppressed?: boolean }).suppressed);
+      const mine = open.filter((o) => (o.correo ?? "").toLowerCase() === e);
+      const codes = mine.map((o) => o.code);
+      // A19-04: «pedidos» son todos los que se suprimen: los del correo y los del mismo celular (suppressSubject).
+      const phones = new Set(mine.map((o) => o.telefono.slice(-10)));
+      const pedidos = open.filter((o) => (o.correo ?? "").toLowerCase() === e || phones.has(o.telefono.slice(-10))).length;
       let n = 0;
       for (const c of codes) n += (await this.suppressDirect(brandId, c, null)).registros;
       for (let i = leads.length - 1; i >= 0; i--) if (leads[i].brandId === brandId && (leads[i].email ?? "").toLowerCase() === e) { leads.splice(i, 1); n++; }
@@ -402,7 +418,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
         attempts: 0, lastError: null, storeRequest: null, storeDeadline: null, createdAt: new Date().toISOString(), sentAt: null,
         nextAt: 0, lockedUntil: 0, lockedBy: null, retryFrom: null, // A17-04: sin hash del titular
       });
-      return { id, registros: n, pedidos: codes.length };
+      return { id, registros: n, pedidos };
     },
     async claimSuppressions(limit, leaseSeconds, owner) {
       const now = Date.now();

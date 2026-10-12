@@ -1,4 +1,4 @@
-// Regresión de la auditoría A-018 (supresiones y envío de pedidos a la tienda).
+// Regresión de las auditorías A-018 y A-019 (supresiones y envío de pedidos a la tienda).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -183,4 +183,188 @@ test("A18-04 (memoria): por correo o por pedido, se reenvía cada pedido del mis
   await m.suppressDirect(c.brandId, y.code, null);
   const pend = (await m.listSuppressions(200)).filter((r) => r.brandId === c.brandId && r.state === "pendiente" && r.kind === "pedido").map((r) => r.subject).sort();
   assert.deepEqual(pend, [a.code, b.code, x.code, y.code].sort());
+});
+
+test("A19-01: la barrera exige el arriendo vigente y lo renueva; con el arriendo vencido no se congela ni se envía", opts, async () => {
+  const t = await setup();
+  try {
+    const owner = randomUUID();
+    // Vencido: el ciclo quedó suspendido más de LEASE_SECONDS y nadie lo volvió a tomar todavía.
+    const o1 = await t.order();
+    assert.equal(t.claim(o1.id, owner), o1.id);
+    sql(`update store_outbox set locked_until = now() - interval '1 minute' where order_id = '${o1.id}'`);
+    assert.equal(await t.s.freezeOutboxBody(o1.id, { cliente: "datos" }, owner), null);
+    assert.equal(await t.s.outboxStillMine(o1.id, owner), false);
+    // Vigente: pasa y queda renovado para el envío (otro ciclo no lo puede tomar mientras viaja).
+    const o2 = await t.order();
+    assert.equal(t.claim(o2.id, owner), o2.id);
+    sql(`update store_outbox set locked_until = now() + interval '5 seconds' where order_id = '${o2.id}'`);
+    assert.equal(await t.s.outboxStillMine(o2.id, owner), true);
+    assert.equal(sql(`select locked_until > now() + interval '60 seconds' from store_outbox where order_id = '${o2.id}'`), "t");
+  } finally {
+    await t.sim.close();
+  }
+});
+
+test("A19-01 (memoria): con el arriendo vencido la barrera y el congelado fallan", async () => {
+  const m = createMemoryStore();
+  const slug = "a19m-" + randomUUID().slice(0, 8);
+  await m.saveCampaign({
+    ...emptyDraft(), brand: { name: "A19M " + randomUUID().slice(0, 4), whatsapp: "573001234567" },
+    product: { name: "Camiseta", description: "", priceCop: 23000, active: true, options: { sizes: [], colors: [], tiers: [], sizeExtra: {}, skus: {} } },
+    slug, internalName: "A19M", videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", status: "published", comments: [], experience: defaultExperience(),
+  });
+  const c = (await m.getPublishedCampaign(slug))!;
+  const { order: o } = await m.createOrder({
+    requestId: randomUUID(), code: code(), campaignId: c.id, brandId: c.brandId, priceCop: 23000, producto: "Camiseta", nombres: "Titular",
+    telefono: phone(), departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", quantity: 1, items: [],
+    discountCop: 0, extrasCop: 0, totalCop: 23000, consent, storeState: "pendiente_envio", storeSendAfter: null,
+  });
+  await m.claimOutbox(10, 0, "w1"); // arriendo de 0 s: vence en el acto
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await m.freezeOutboxBody(o.id, { cliente: "datos" }, "w1"), null);
+  assert.equal(await m.outboxStillMine(o.id, "w1"), false);
+});
+
+test("A19-02: un pedido suprimido no se vuelve a consultar en la tienda ni recupera guía o rastreo", opts, async () => {
+  const t = await setup();
+  try {
+    const o = await t.order();
+    // Ya enviado a la tienda y sin consultar (como lo deja el ciclo).
+    sql(`update orders set store_state = 'enviado', store_guide = 'G-1', store_tracking_url = 'https://rastreo.example/1', store_checked_at = null where id = '${o.id}'`);
+    assert.ok((await t.s.ordersToPoll(50)).some((x) => x.id === o.id)); // control: antes de suprimir sí se consulta
+    await t.s.suppressSubject(t.brandId, o.code, null);
+    assert.ok(!(await t.s.ordersToPoll(50)).some((x) => x.id === o.id));
+    // Defensa en la base: aunque algo intente escribirlos, un pedido suprimido no recupera guía ni rastreo (el estado sí).
+    await t.s.updateStoreFields(o.id, { storeGuide: "G-2", storeTrackingUrl: "https://rastreo.example/2", storeStatus: "en_transito" });
+    assert.equal(sql(`select coalesce(store_guide, '-') || '|' || coalesce(store_tracking_url, '-') || '|' || coalesce(store_status, '-') || '|' || nombres from orders where id = '${o.id}'`), "-|-|en_transito|[suprimido]");
+  } finally {
+    await t.sim.close();
+  }
+});
+
+test("A19-02 (memoria): un pedido suprimido no se vuelve a consultar ni recupera guía o rastreo", async () => {
+  const m = createMemoryStore();
+  const slug = "a19p-" + randomUUID().slice(0, 8);
+  await m.saveCampaign({
+    ...emptyDraft(), brand: { name: "A19P " + randomUUID().slice(0, 4), whatsapp: "573001234567" },
+    product: { name: "Camiseta", description: "", priceCop: 23000, active: true, options: { sizes: [], colors: [], tiers: [], sizeExtra: {}, skus: {} } },
+    slug, internalName: "A19P", videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", status: "published", comments: [], experience: defaultExperience(),
+  });
+  const c = (await m.getPublishedCampaign(slug))!;
+  m.setBrandStoreKey(c.brandId, "a19p");
+  const { order: o } = await m.createOrder({
+    requestId: randomUUID(), code: code(), campaignId: c.id, brandId: c.brandId, priceCop: 23000, producto: "Camiseta", nombres: "Titular",
+    telefono: phone(), departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", quantity: 1, items: [],
+    discountCop: 0, extrasCop: 0, totalCop: 23000, consent,
+  });
+  await m.updateStoreFields(o.id, { storeState: "enviado", storeGuide: "G-1", storeTrackingUrl: "https://rastreo.example/1" });
+  assert.ok((await m.ordersToPoll(50)).some((x) => x.id === o.id));
+  await m.suppressSubject(c.brandId, o.code, null);
+  assert.ok(!(await m.ordersToPoll(50)).some((x) => x.id === o.id));
+  await m.updateStoreFields(o.id, { storeGuide: "G-2", storeTrackingUrl: "https://rastreo.example/2", storeStatus: "en_transito" });
+  const after = (await m.getOrder(o.id))!;
+  assert.deepEqual([after.storeGuide ?? null, after.storeTrackingUrl ?? null, after.storeStatus], [null, null, "en_transito"]);
+});
+
+test("A19-03: si al suprimir había un envío en curso, el aviso a la tienda espera a que venza ese envío (llega después del pedido)", opts, async () => {
+  const t = await setup();
+  try {
+    const owner = randomUUID();
+    const sig = () => randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
+    const inFlight = async (id: string) => {
+      assert.equal(t.claim(id, owner), id);
+      assert.ok(await t.s.freezeOutboxBody(id, { cliente: "datos" }, owner));
+      assert.equal(await t.s.outboxStillMine(id, owner, 300), true); // pasó la barrera: el POST puede ir viajando
+    };
+    const row = (c: string) => sql(`select count(*) || '|' || coalesce(bool_and(next_at > now() + interval '200 seconds')::text, '-') from store_suppressions where brand_id = '${t.brandId}' and pedido_live = '${c}' and state = 'pendiente'`);
+    // Pedida a Live, con el envío en curso → el reenvío espera a que venza el arriendo.
+    const o1 = await t.order();
+    await inFlight(o1.id);
+    await t.s.suppressDirect(t.brandId, o1.code, null);
+    assert.equal(row(o1.code), "1|true");
+    // Pedida a Live, sin envío en curso → sale de inmediato, como antes.
+    const o2 = await t.order();
+    await t.s.suppressDirect(t.brandId, o2.code, null);
+    assert.equal(row(o2.code), "1|false");
+    // Pedida por la tienda, con el pedido en camino → Live le devuelve la supresión de ESE pedido cuando venza el envío.
+    const o3 = await t.order();
+    await inFlight(o3.id);
+    assert.notEqual(await t.s.suppressSigned(sig(), 600, t.brandId, o3.code, null), null);
+    assert.equal(row(o3.code), "1|true");
+    // Pedida por la tienda, sin envío en curso → no se le devuelve nada (ella ya lo sabe).
+    const o4 = await t.order();
+    assert.notEqual(await t.s.suppressSigned(sig(), 600, t.brandId, o4.code, null), null);
+    assert.equal(row(o4.code), "0|-");
+  } finally {
+    await t.sim.close();
+  }
+});
+
+test("A19-03 (memoria): si al suprimir había un envío en curso, el aviso a la tienda espera a que venza ese envío", async () => {
+  const m = createMemoryStore();
+  const slug = "a19r-" + randomUUID().slice(0, 8);
+  await m.saveCampaign({
+    ...emptyDraft(), brand: { name: "A19R " + randomUUID().slice(0, 4), whatsapp: "573001234567" },
+    product: { name: "Camiseta", description: "", priceCop: 23000, active: true, options: { sizes: [], colors: [], tiers: [], sizeExtra: {}, skus: {} } },
+    slug, internalName: "A19R", videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", status: "published", comments: [], experience: defaultExperience(),
+  });
+  const c = (await m.getPublishedCampaign(slug))!;
+  m.setBrandStoreKey(c.brandId, "a19r");
+  const mk = async () => (await m.createOrder({
+    requestId: randomUUID(), code: code(), campaignId: c.id, brandId: c.brandId, priceCop: 23000, producto: "Camiseta", nombres: "Titular",
+    telefono: phone(), departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", quantity: 1, items: [],
+    discountCop: 0, extrasCop: 0, totalCop: 23000, consent, storeState: "pendiente_envio", storeSendAfter: null,
+  })).order;
+  const o1 = await mk(), o2 = await mk();
+  await m.claimOutbox(10, 120, "w1"); // toma los dos; solo o1 llega a congelar el cuerpo y pasar la barrera
+  assert.ok(await m.freezeOutboxBody(o1.id, { cliente: "datos" }, "w1"));
+  assert.equal(await m.outboxStillMine(o1.id, "w1", 300), true);
+  await m.suppressDirect(c.brandId, o1.code, null);
+  await m.suppressDirect(c.brandId, o2.code, null);
+  const ready = (await m.claimSuppressions(50, 60, randomUUID())).map((x) => x.pedidoLive);
+  assert.ok(ready.includes(o2.code)); // sin envío en curso: sale ya
+  assert.ok(!ready.includes(o1.code)); // con envío en curso: espera
+  const subjects = async () => (await m.listSuppressions(500)).filter((x) => x.brandId === c.brandId && x.kind === "pedido").map((x) => x.subject);
+  assert.ok((await subjects()).includes(o1.code));
+  const o3 = await mk(), o4 = await mk();
+  await m.claimOutbox(10, 120, "w2");
+  assert.ok(await m.freezeOutboxBody(o3.id, { cliente: "datos" }, "w2"));
+  assert.equal(await m.outboxStillMine(o3.id, "w2", 300), true);
+  assert.notEqual(await m.suppressSigned("c".repeat(64), 600, c.brandId, o3.code, null), null);
+  assert.notEqual(await m.suppressSigned("d".repeat(64), 600, c.brandId, o4.code, null), null);
+  assert.ok((await subjects()).includes(o3.code)); // pedida por la tienda con el pedido en camino → se le devuelve
+  assert.ok(!(await subjects()).includes(o4.code));
+});
+
+test("A19-04: la supresión por correo cuenta todos los pedidos que suprimió (también los del mismo celular con otro correo)", opts, async () => {
+  const t = await setup();
+  try {
+    const p = phone(), mail = `a19-${randomUUID().slice(0, 6)}@ejemplo.co`;
+    await t.order({ telefono: p, correo: mail });
+    await t.order({ telefono: p, correo: `otro-${randomUUID().slice(0, 6)}@ejemplo.co` }); // mismo celular, otro correo
+    await t.order({ correo: mail }); // otro celular, mismo correo
+    assert.equal((await t.s.suppressEmail(t.brandId, mail)).pedidos, 3);
+  } finally {
+    await t.sim.close();
+  }
+});
+
+test("A19-04 (memoria): la supresión por correo cuenta todos los pedidos que suprimió", async () => {
+  const m = createMemoryStore();
+  const slug = "a19e-" + randomUUID().slice(0, 8);
+  await m.saveCampaign({
+    ...emptyDraft(), brand: { name: "A19E " + randomUUID().slice(0, 4), whatsapp: "573001234567" },
+    product: { name: "Camiseta", description: "", priceCop: 23000, active: true, options: { sizes: [], colors: [], tiers: [], sizeExtra: {}, skus: {} } },
+    slug, internalName: "A19E", videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", status: "published", comments: [], experience: defaultExperience(),
+  });
+  const c = (await m.getPublishedCampaign(slug))!;
+  const mk = async (telefono: string, correo: string) => (await m.createOrder({
+    requestId: randomUUID(), code: code(), campaignId: c.id, brandId: c.brandId, priceCop: 23000, producto: "Camiseta", nombres: "Titular",
+    telefono, departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo, quantity: 1, items: [],
+    discountCop: 0, extrasCop: 0, totalCop: 23000, consent,
+  })).order;
+  const p = phone(), mail = `a19e-${randomUUID().slice(0, 6)}@ejemplo.co`;
+  await mk(p, mail); await mk(p, "otro@ejemplo.co"); await mk(phone(), mail);
+  assert.equal((await m.suppressEmail(c.brandId, mail)).pedidos, 3);
 });

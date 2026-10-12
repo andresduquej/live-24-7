@@ -59,7 +59,7 @@ export async function processOutbox(store: Store, opts: Opts = {}): Promise<numb
       if (wait > 0) await sleep(wait);
       lastSend.set(cfg.key, Date.now());
       // A18-01: barrera justo antes de enviar. Si una supresión cerró este envío (o el arriendo ya no es nuestro), no sale.
-      if (!(await store.outboxStillMine(row.orderId, owner))) {
+      if (!(await store.outboxStillMine(row.orderId, owner, LEASE_SECONDS))) {
         log(`envío ${row.orderId.slice(0, 8)} cerrado antes de salir (supresión o arriendo vencido)`); // sin datos personales
         continue;
       }

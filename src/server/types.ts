@@ -184,7 +184,7 @@ export interface Store {
   /** Congela el cuerpo y devuelve el que quedó guardado (si otro ya lo congeló, ese). */
   freezeOutboxBody(orderId: string, body: Record<string, unknown>, owner: string): Promise<Record<string, unknown> | null>;
   /** A18-01: barrera justo antes de enviar: el envío sigue abierto y tomado por este ciclo (una supresión lo cierra). */
-  outboxStillMine(orderId: string, owner: string): Promise<boolean>;
+  outboxStillMine(orderId: string, owner: string, leaseSeconds?: number): Promise<boolean>; // A19-01: exige el arriendo vigente y lo renueva
   /** done=true cierra el envío; si no, se reprograma en nextAt. */
   finishOutbox(orderId: string, r: { done: boolean; nextAt?: Date; attempts: number; lastError?: string | null; clearBody?: boolean }, owner?: string): Promise<void>;
   /** «Reintentar»: reabre un envío cerrado (nuevo plazo de 72 h), adelanta uno en espera por configuración
