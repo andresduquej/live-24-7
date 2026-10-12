@@ -295,7 +295,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
     const err = errors[k as keyof Errors];
     return (
       <label key={k} className="co-field">
-        <span className="co-lbl">{F[k].label}{k === "complemento" || k === "correo" ? <em> (opcional)</em> : null}</span>
+        <span className="co-lbl">{F[k].label}{(k === "complemento" || k === "correo") && !/opcional/i.test(F[k].label) ? <em> (opcional)</em> : null}</span>
         <span className={`co-input${err ? " bad" : ""}`}>
           <Icon d={FIELD_ICON[k]} />
           <input name={k} autoComplete={extra.autoComplete} inputMode={extra.inputMode} placeholder={extra.placeholder} aria-invalid={Boolean(err)} onFocus={touch} />
@@ -454,7 +454,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
                 <span className={`co-input${errors.municipio ? " bad" : ""}`}>
                   <Icon d={I.pin} />
                   <select name="municipio" key={dpto} disabled={!dpto} aria-invalid={Boolean(errors.municipio)}>
-                    <option value="">{dpto ? "Elige…" : "Primero el depto."}</option>
+                    <option value="">{dpto ? "Elige…" : "—"}</option>
                     {municipioOptions(dpto, design.coverage).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                 </span>
