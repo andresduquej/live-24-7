@@ -7,7 +7,7 @@ Actualizado: 2026-10-12 (09:40) · `main` · en GitHub (privado `andresduquej/li
 |---|---|---|
 | Push a GitHub (D-74) | ✅ `main` sin forzar | `git ls-remote origin` = `HEAD` |
 | A-019 (Codex) | ✅ evaluada y corregida: 5/5 aceptados (A19-03 en parte → D-73, P-54), migración 22 · ⏳ A-020 | `auditorias/A-019/evaluacion.md`; 9 pruebas nuevas; HTTP a17 5/5, t3 14/14, p29 13/13 |
-| Hostinger (P-53) | 🔄 viable según la documentación oficial; faltan decisiones de Andrés | P-53 |
+| Hostinger (P-53) | ✅ viable · D-75: rama `produccion` (solo con la aprobación de Andrés), `live24-7.andresduquelabs.com` · ⏳ espera la base real (P-15) | P-53 · `scratch/hostinger-sim`: build Node 24 y páginas 200 |
 
 ### Mañana 12 oct · 165/165
 | Pieza | Estado | Evidencia |
