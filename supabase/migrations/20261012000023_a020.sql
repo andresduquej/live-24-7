@@ -32,15 +32,19 @@ end $$;
 
 -- A20-03: el código del pedido tiene la forma que Live emite (LV- + 8 hexadecimales en mayúscula; /api/solicitudes lo genera así).
 --         Así todo pedido suprimido se puede reenviar a la tienda (store_suppressions y la tienda exigen esa forma).
---         Se crea NOT VALID y se valida si ninguna fila vieja queda fuera de formato (en una base nueva, siempre).
-alter table orders drop constraint if exists orders_code_canonico;
-alter table orders add constraint orders_code_canonico check (code ~ '^LV-[0-9A-F]{8}$') not valid;
+-- A21-02: si hay pedidos viejos fuera de formato, la migración se DETIENE y lo dice: una restricción «not valid» dejaría esas
+--         filas sin poder actualizarse (ni suprimirse). Corregirlos es una decisión aparte: la tienda conoce esos códigos.
 do $$
+declare n integer;
 begin
-  if not exists (select 1 from orders where code !~ '^LV-[0-9A-F]{8}$') then
-    alter table orders validate constraint orders_code_canonico;
+  select count(*) into n from orders where code !~ '^LV-[0-9A-F]{8}$';
+  if n > 0 then
+    raise exception 'hay % pedido(s) con código fuera de formato (LV- + 8 hexadecimales en mayúscula): corríjalos antes de esta migración (A21-02)', n
+      using errcode = '23514';
   end if;
 end $$;
+alter table orders drop constraint if exists orders_code_canonico;
+alter table orders add constraint orders_code_canonico check (code ~ '^LV-[0-9A-F]{8}$');
 
 -- A20-05: «Reintentar» del panel, en la base y con su reloj: si un ciclo tiene el arriendo vigente (el envío está en curso),
 --         no se toca y responde false. Si no, reabre el envío (o lo crea) y deja el pedido «pendiente_envio», como antes.

@@ -1,56 +1,19 @@
 -- Live 24-7 · quita TODO lo que crea esquema-completo.sql en una base NUEVA (plan de recuperación de P-15).
--- Generado por scripts/esquema-real.sh del catálogo tras aplicar esquema-completo.sql (versión f52de1a).
--- Solo con autorización de Andrés: borra las tablas de Live y sus datos. No toca extensiones ni otros esquemas (auth, storage).
+-- Generado por scripts/esquema-real.sh del catálogo tras aplicar esquema-completo.sql (versión d554288).
+-- Solo con autorización de Andrés: borra las tablas de Live y sus datos. No toca extensiones, otros esquemas (auth, storage) ni nada ajeno: si lo hay, se niega.
 begin;
-drop table if exists public.admin_login_attempts cascade;
-drop table if exists public.admin_revoked_sessions cascade;
-drop table if exists public.brands cascade;
-drop table if exists public.campaigns cascade;
-drop table if exists public.chat_messages cascade;
-drop table if exists public.events cascade;
-drop table if exists public.integration_nonces cascade;
-drop table if exists public.leads cascade;
-drop table if exists public.order_status_changes cascade;
-drop table if exists public.orders cascade;
-drop table if exists public.products cascade;
-drop table if exists public.scheduled_comments cascade;
-drop table if exists public.store_outbox cascade;
-drop table if exists public.store_suppressions cascade;
-drop table if exists public.submit_attempts cascade;
-drop function if exists public.allow_submit(p_ip_hash text, p_max integer, p_window_seconds integer) cascade;
-drop function if exists public.brand_live_summary(p_brand uuid, p_since timestamp with time zone, p_until timestamp with time zone) cascade;
-drop function if exists public.brand_live_summary_v2(p_brand uuid, p_since timestamp with time zone, p_until timestamp with time zone) cascade;
-drop function if exists public.campaign_metrics(p_since timestamp with time zone) cascade;
-drop function if exists public.chat_lead_upsert(p_message uuid, p_consent text, p_ref text, p_intent text, p_followup_at timestamp with time zone) cascade;
-drop function if exists public.followup_claim(p_limit integer, p_lease_seconds integer, p_owner uuid) cascade;
-drop function if exists public.followup_finish(p_lead uuid, p_owner uuid, p_state text, p_error text, p_retry_seconds integer) cascade;
-drop function if exists public.login_release(p_id bigint) cascade;
-drop function if exists public.login_reserve(p_key text, p_max integer, p_window_seconds integer) cascade;
-drop function if exists public.nonce_use(p_hash text, p_ttl_seconds integer) cascade;
-drop function if exists public.order_add_upsell(p_order uuid, p_name text, p_cop integer, p_window_seconds integer) cascade;
-drop function if exists public.order_claim_conversion(p_order uuid) cascade;
-drop function if exists public.order_items_ok(p jsonb) cascade;
-drop function if exists public.order_upsell_decline(p_order uuid) cascade;
-drop function if exists public.orders_enqueue_store() cascade;
-drop function if exists public.orders_fill_total() cascade;
-drop function if exists public.orders_keep_suppressed() cascade;
-drop function if exists public.orders_touch() cascade;
-drop function if exists public.outbox_claim(p_limit integer, p_lease_seconds integer, p_owner uuid) cascade;
-drop function if exists public.outbox_fence(p_order uuid, p_owner uuid, p_lease_seconds integer) cascade;
-drop function if exists public.outbox_freeze(p_order uuid, p_owner uuid, p_body jsonb) cascade;
-drop function if exists public.outbox_retry(p_order uuid) cascade;
-drop function if exists public.purge_old_data() cascade;
-drop function if exists public.ref_visit(p_ref text) cascade;
-drop function if exists public.save_campaign(p jsonb) cascade;
-drop function if exists public.session_is_revoked(p_token_hash text) cascade;
-drop function if exists public.session_revoke(p_token_hash text, p_expires_at timestamp with time zone) cascade;
-drop function if exists public.suppress_direct(p_brand uuid, p_order_code text, p_phone text) cascade;
-drop function if exists public.suppress_email(p_brand uuid, p_email text) cascade;
-drop function if exists public.suppress_signed(p_hash text, p_ttl_seconds integer, p_brand uuid, p_order_code text, p_phone text) cascade;
-drop function if exists public.suppress_subject(p_brand uuid, p_order_code text, p_phone text) cascade;
-drop function if exists public.suppression_claim(p_limit integer, p_lease_seconds integer, p_owner uuid) cascade;
-drop function if exists public.suppression_enqueue(p_brand uuid, p_kind text, p_order_code text, p_phone text, p_records integer) cascade;
-drop function if exists public.suppression_finish(p_id uuid, p_owner uuid, p_state text, p_attempts integer, p_next_at timestamp with time zone, p_error text, p_request text, p_deadline date) cascade;
-drop function if exists public.suppression_retry(p_id uuid) cascade;
+-- Guarda (A21-03): si en public hay una tabla o vista que no es de Live, no se borra nada.
+do $$
+declare extra text;
+begin
+  select string_agg(c.relname, ', ' order by c.relname) into extra from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind in ('r','p','v','m','f') and c.relname not in ('admin_login_attempts','admin_revoked_sessions','brands','campaigns','chat_messages','events','integration_nonces','leads','order_status_changes','orders','products','scheduled_comments','store_outbox','store_suppressions','submit_attempts');
+  if extra is not null then raise exception 'esquema-quitar: hay objetos ajenos a Live en public (%): no se borra nada', extra; end if;
+end $$;
+-- Sin cascade: si algo ajeno depende de estas tablas o funciones, falla y no se borra nada.
+-- Orden por dependencias (del catálogo): funciones que usan el tipo de una tabla → tablas → el resto de funciones.
+drop function if exists public.followup_claim(p_limit integer, p_lease_seconds integer, p_owner uuid), public.outbox_claim(p_limit integer, p_lease_seconds integer, p_owner uuid);
+drop table if exists public.admin_login_attempts, public.admin_revoked_sessions, public.brands, public.campaigns, public.chat_messages, public.events, public.integration_nonces, public.leads, public.order_status_changes, public.orders, public.products, public.scheduled_comments, public.store_outbox, public.store_suppressions, public.submit_attempts;
+drop function if exists public.allow_submit(p_ip_hash text, p_max integer, p_window_seconds integer), public.brand_live_summary(p_brand uuid, p_since timestamp with time zone, p_until timestamp with time zone), public.brand_live_summary_v2(p_brand uuid, p_since timestamp with time zone, p_until timestamp with time zone), public.campaign_metrics(p_since timestamp with time zone), public.chat_lead_upsert(p_message uuid, p_consent text, p_ref text, p_intent text, p_followup_at timestamp with time zone), public.followup_finish(p_lead uuid, p_owner uuid, p_state text, p_error text, p_retry_seconds integer), public.login_release(p_id bigint), public.login_reserve(p_key text, p_max integer, p_window_seconds integer), public.nonce_use(p_hash text, p_ttl_seconds integer), public.order_add_upsell(p_order uuid, p_name text, p_cop integer, p_window_seconds integer), public.order_claim_conversion(p_order uuid), public.order_items_ok(p jsonb), public.order_upsell_decline(p_order uuid), public.orders_enqueue_store(), public.orders_fill_total(), public.orders_keep_suppressed(), public.orders_touch(), public.outbox_fence(p_order uuid, p_owner uuid, p_lease_seconds integer), public.outbox_freeze(p_order uuid, p_owner uuid, p_body jsonb), public.outbox_retry(p_order uuid), public.purge_old_data(), public.ref_visit(p_ref text), public.save_campaign(p jsonb), public.session_is_revoked(p_token_hash text), public.session_revoke(p_token_hash text, p_expires_at timestamp with time zone), public.suppress_direct(p_brand uuid, p_order_code text, p_phone text), public.suppress_email(p_brand uuid, p_email text), public.suppress_signed(p_hash text, p_ttl_seconds integer, p_brand uuid, p_order_code text, p_phone text), public.suppress_subject(p_brand uuid, p_order_code text, p_phone text), public.suppression_claim(p_limit integer, p_lease_seconds integer, p_owner uuid), public.suppression_enqueue(p_brand uuid, p_kind text, p_order_code text, p_phone text, p_records integer), public.suppression_finish(p_id uuid, p_owner uuid, p_state text, p_attempts integer, p_next_at timestamp with time zone, p_error text, p_request text, p_deadline date), public.suppression_retry(p_id uuid);
 notify pgrst, 'reload schema';
 commit;

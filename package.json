@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "pretest": "bash scripts/limpiar-base-pruebas.sh",
     "test": "node --test --experimental-strip-types tests/*.test.ts"
   },
   "dependencies": {

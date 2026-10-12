@@ -2,9 +2,10 @@
 
 Actualizado: 2026-10-12 (10:10) · `main` · en GitHub (privado `andresduquej/live-24-7`, D-74) · 180/180 pruebas (base aislada, D-53) · build OK
 
-### 12 oct 09:40 · 174/174 → 10:10 · 180/180
+### 12 oct 09:40 · 174/174 → 10:10 · 180/180 → 11:30
 | Pieza | Estado | Evidencia |
 |---|---|---|
+| A-021 (Codex) | ✅ evaluada: 6/6 corregidos (D-78, migración 24 y 23 detenida ante códigos viejos), memoria sin cambio · ⏳ A-022 | `auditorias/A-021/evaluacion.md` |
 | A-020 (Codex) | ✅ evaluada: A20-02, -03, -05 corregidos (D-77, migración 23); -01 residual (P-54); -04 → P-55; -06 rechazado · ⏳ A-021 | `auditorias/A-020/evaluacion.md`; 6 pruebas nuevas; HTTP 41/41 |
 | Base real (P-15) | ⏳ `esquema-completo.sql` regenerado con 24 migraciones y probado (`scripts/esquema-real.sh`); Supabase real sigue vacío | GUIA-ACTIVAR-BD.md |
 | Push a GitHub (D-74) | ✅ `main` sin forzar | `git ls-remote origin` = `HEAD` |

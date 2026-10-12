@@ -57,7 +57,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       {e === "estado" && <p className="err" role="alert">No se pudo cambiar el estado.</p>}
       {e === "encolado" && <p className="ok" role="status">Listo: el pedido se vuelve a enviar a la tienda en menos de un minuto.</p>}
       {e === "tienda" && <p className="err" role="alert">Ese pedido lo maneja la tienda: cambia su estado allá.</p>}
-      {e === "reintento" && <p className="err" role="alert">No se pudo reintentar (el pedido no tiene un envío cerrado).</p>}
+      {e === "reintento" && <p className="err" role="alert">No se pudo reintentar: el envío puede estar en curso (espera unos minutos) o el pedido ya no admite reintento.</p>}
       {e === "noexiste" && <p className="err" role="alert">Ese pedido ya no existe.</p>}
       {e === "salida" && <p className="err" role="alert">No se pudo cerrar la sesión: la base de datos no respondió. Intenta «Salir» de nuevo.</p>}
       {data.items.length === 0 ? (
