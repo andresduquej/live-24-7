@@ -5,6 +5,8 @@
 // el panel queda únicamente en el dominio principal. Cualquier otro host → 404 (A14-02).
 import { randomBytes } from "node:crypto";
 import { lookup, resolveTxt } from "node:dns/promises";
+import { lookup as lookupCb, type LookupAddress } from "node:dns";
+import { request } from "node:https";
 import { domainToASCII } from "node:url";
 import type { BrandDomain, Store } from "./types.ts";
 
@@ -82,26 +84,84 @@ export async function dnsVerified(domain: string, token: string, resolve: Resolv
   }
 }
 
-/** Direcciones privadas, de bucle o reservadas: no se les hace la comprobación https (no sondear la red interna). */
+/** ¿Dirección no pública? (privada, bucle, reservada, documentación o túneles hacia IPv4). Solo se permite IPv4
+ *  pública e IPv6 de unidifusión global (2000::/3), sin 6to4 ni prefijos de documentación (A15). */
 export function privateAddress(ip: string): boolean {
   const a = ip.toLowerCase();
-  if (a.includes(":")) return a === "::1" || a === "::" || /^(fc|fd|fe[89ab])/.test(a) || a.startsWith("::ffff:");
-  const [x, y] = a.split(".").map(Number);
-  return x === 10 || x === 127 || x === 0 || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127) || x >= 224;
+  if (a.includes(":")) {
+    const first = parseInt(a.split(":")[0] || "0", 16);
+    if (!(first >= 0x2000 && first <= 0x3fff)) return true; // ::1, ::ffff:, 64:ff9b::, fc00::/7, fe80::/10, fec0::…
+    return a.startsWith("2002:") || a.startsWith("2001:db8:") || a.startsWith("2001:0db8:") || /^2001:0?:/.test(a); // 6to4, docs, Teredo
+  }
+  const p = a.split(".").map(Number);
+  if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [x, y, z] = p;
+  return (
+    x === 0 || x === 10 || x === 127 || x >= 224 ||
+    (x === 100 && y >= 64 && y <= 127) || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) ||
+    (x === 192 && y === 168) || (x === 192 && y === 0 && (z === 0 || z === 2)) || (x === 198 && (y === 18 || y === 19)) ||
+    (x === 198 && y === 51 && z === 100) || (x === 203 && y === 0 && z === 113)
+  );
 }
 
 type Lookup = (host: string) => Promise<{ address: string }[]>;
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 export type DomainDeps = { resolve?: Resolve; lookup?: Lookup; fetch?: Fetch; now?: number };
 
+/** Resolución para la conexión misma: si alguna dirección no es pública, la conexión no se abre. Así no hay hueco
+ *  entre comprobar y conectar (DNS rebinding, A15). */
+export function safeLookup(
+  hostname: string,
+  options: object,
+  cb: (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void,
+) {
+  lookupCb(hostname, { all: true }, (err, addrs) => {
+    if (err) return cb(err, "");
+    if (!addrs.length || addrs.some((a) => privateAddress(a.address))) return cb(Object.assign(new Error("dirección no pública"), { code: "EPRIVATE" }), "");
+    if ((options as { all?: boolean }).all) return cb(null, addrs);
+    cb(null, addrs[0].address, addrs[0].family);
+  });
+}
+
+/** GET https://<dominio>/api/dominio/eco con la resolución segura, sin redirecciones, 5 s y respuesta ≤ 2 KB. */
+function ecoRequest(domain: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { host: domain, servername: domain, port: 443, path: "/api/dominio/eco", method: "GET", lookup: safeLookup as never, timeout: 5000, headers: { accept: "application/json" } },
+      (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (c: string) => {
+          body += c;
+          if (body.length > 2048) req.destroy(new Error("respuesta grande"));
+        });
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("tiempo")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 /** ¿https://<dominio> ya llega a Live con certificado válido? (A14-03) */
 export async function httpsReady(domain: string, deps: DomainDeps = {}): Promise<boolean> {
   try {
-    const addrs = await withTimeout((deps.lookup ?? ((h: string) => lookup(h, { all: true })))(domain), 4000);
-    if (!addrs.length || addrs.some((a) => privateAddress(a.address))) return false;
-    const res = await (deps.fetch ?? fetch)(`https://${domain}/api/dominio/eco`, { redirect: "manual", signal: AbortSignal.timeout(5000), cache: "no-store" });
-    if (res.status !== 200) return false;
-    const d = (await res.json()) as { app?: string; host?: string };
+    let status: number, body: unknown;
+    if (deps.fetch || deps.lookup) {
+      // Pruebas: dependencias inyectadas.
+      const addrs = await withTimeout((deps.lookup ?? ((h: string) => lookup(h, { all: true })))(domain), 4000);
+      if (!addrs.length || addrs.some((a) => privateAddress(a.address))) return false;
+      const res = await (deps.fetch ?? fetch)(`https://${domain}/api/dominio/eco`, { redirect: "manual", signal: AbortSignal.timeout(5000), cache: "no-store" });
+      status = res.status;
+      body = status === 200 ? await res.json() : null;
+    } else {
+      const res = await withTimeout(ecoRequest(domain), 8000);
+      status = res.status;
+      body = status === 200 ? JSON.parse(res.body) : null;
+    }
+    if (status !== 200) return false;
+    const d = body as { app?: string; host?: string };
     return d.app === "live247" && d.host === domain;
   } catch {
     return false;

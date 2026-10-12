@@ -43,7 +43,8 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const priceCop = campaign.product.priceCop;
   const fxMax = flashExtraCop(fl, priceCop);
   const precio = fxMax > 0;
-  const [ticket, setTicket] = useState<FlashTicket | null>(null);
+  // undefined = pidiendo el permiso; null = no se obtuvo (límite o red): se muestra el precio que se cobrará.
+  const [ticket, setTicket] = useState<FlashTicket | null | undefined>(undefined);
   useEffect(() => {
     if (precio) void ensureFlash(slug).then(setTicket);
   }, [precio, slug]);
@@ -73,10 +74,11 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     if (left <= 0) flashOver = true;
     else if (time >= fl.startAt) flashSec = left;
   } else if (fl.enabled && !precio && flashStart !== null) flashSec = flashLoopLeft(fl.minutes, flashStart);
+  const noOffer = fl.enabled && precio && ticket === null; // sin permiso: la tarjeta coincide con lo que cobra el servidor
   const sc = exp.showcase;
   const showCard = sc.card && time >= sc.cardAt;
-  const shownPrice = flashOver ? priceCop + fxMax : priceCop;
-  const compareAt = !flashOver && sc.compareAtCop > priceCop ? sc.compareAtCop : 0;
+  const shownPrice = flashOver || noOffer ? priceCop + fxMax : priceCop;
+  const compareAt = !flashOver && !noOffer && sc.compareAtCop > priceCop ? sc.compareAtCop : 0;
   // Píxeles de la campaña (solo si tiene IDs). La vista del producto cuenta cuando el video arranca.
   useEffect(() => {
     // El enlace personal (?r=) se guarda y se quita de la URL antes de cargar los píxeles (A11-13).
@@ -455,7 +457,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
               {compareAt > 0 && <em className="poff">-{Math.round((1 - priceCop / compareAt) * 100)}%</em>}
             </span>
             <span className="pinfo">
-              {sc.badge && !flashOver && <span className="pbadge">{sc.badge}</span>}
+              {sc.badge && !flashOver && !noOffer && <span className="pbadge">{sc.badge}</span>}
               <span className="pname">{campaign.product.name}</span>
               <span className="pprice">
                 {shownPrice > 0 && <b>{formatCop(shownPrice)}</b>}

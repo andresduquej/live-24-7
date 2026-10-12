@@ -58,6 +58,9 @@ test("A14-03: la comprobación https exige respuesta de Live con su host y no so
   assert.equal(called, false);
   for (const ip of ["10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.66.75.77", "::1", "fd00::1"]) assert.equal(privateAddress(ip), true, ip);
   assert.equal(privateAddress("93.184.216.34"), false);
+  // A15: reservadas, documentación y túneles hacia IPv4
+  for (const ip of ["198.18.0.1", "192.0.0.1", "192.0.2.1", "203.0.113.5", "64:ff9b::7f00:1", "2002:7f00:1::1", "::7f00:1", "fec0::1", "2001:db8::1", "::ffff:8.8.8.8"]) assert.equal(privateAddress(ip), true, ip);
+  assert.equal(privateAddress("2606:4700::1111"), false);
 });
 
 test("fases: pendiente_dns → pendiente_https → activo; solo el activo se sirve; caduca y se desactiva (memoria)", async () => {
@@ -136,4 +139,10 @@ test("supabase: fases, unicidad solo entre verificados y activos servidos", opts
     if (other) await s.setBrandDomain(other.id, null, null);
     clearDomainCache();
   }
+});
+
+test("A15: la resolución de la conexión rechaza direcciones no públicas (sin hueco entre comprobar y conectar)", async () => {
+  const { safeLookup } = await import("../src/server/domains.ts");
+  const err = await new Promise<NodeJS.ErrnoException | null>((res) => safeLookup("localhost", {}, (e) => res(e)));
+  assert.equal(err?.code, "EPRIVATE");
 });

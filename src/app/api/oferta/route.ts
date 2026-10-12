@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   }
   const store = getStore();
   try {
-    if (!(await store.allowSubmit("oferta:" + hashIp(clientIp(req)), 30, 10 * 60_000))) return NextResponse.json({ message: "Demasiados intentos" }, { status: 429 });
+    if (!(await store.allowSubmit("oferta:" + hashIp(clientIp(req)), 120, 10 * 60_000))) return NextResponse.json({ message: "Demasiados intentos" }, { status: 429 });
     const c = await store.getPublishedCampaign(slug);
     const f = c?.experience.flash;
     if (!c || !f?.enabled || f.mode !== "precio") return NextResponse.json({ message: "Sin oferta" }, { status: 404 });
