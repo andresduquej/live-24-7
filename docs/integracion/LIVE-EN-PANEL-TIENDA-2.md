@@ -6,7 +6,7 @@
 `X-Fecha` (ISO-8601, ±5 min) y `X-Firma` = HMAC-SHA256 hex de `«<X-Fecha>.<X>»` con el secreto HMAC de la marca, donde `<X>` es el **cuerpo** (PUT) o la **ruta con consulta** tal cual se pide (GET, ej. `/api/integracion/lives?desde=2026-10-01`). Cada marca solo ve y cambia lo suyo.
 
 ## 1. Resumen de lives — para las tarjetas y la lista de la sección «🔴 Live»
-`GET /api/integracion/lives?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (por defecto 30 días; máx. 366)
+`GET /api/integracion/lives?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (fechas en hora de Colombia, «hasta» incluido; por defecto 30 días; máx. 366; solo esos dos parámetros y sin hora)
 → `{ "desde", "hasta", "lives": [{ "slug", "nombre", "estado": "publicado|borrador|pausado", "url", "visitas", "pedidos", "ventasCOP", "upsellPct", "creado" }] }`
 Ventas = pedidos no cancelados ni rechazados. Sin datos de compradores. `url` ya usa el dominio propio si está activo.
 Errores: `401 firma_invalida`, `422 datos`, `429 limite` (60/min), `503 temporal`.

@@ -141,6 +141,9 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     async getOrder(id) {
       return orders.find((o) => o.id === id) ?? null;
     },
+    async findOrderByRequest(requestId) {
+      return orders.find((o) => o.requestId === requestId) ?? null;
+    },
     async addUpsell(orderId, name, cop, windowSeconds) {
       const o = orders.find((x) => x.id === orderId);
       const ob = outbox.get(orderId);
@@ -161,7 +164,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     async pendingConversions(olderThanSeconds, limit) {
       const until = Date.now() - olderThanSeconds * 1000;
       return orders
-        .filter((o) => !(o as StoredOrder & { _capi?: boolean })._capi && Date.parse(o.createdAt) < until && Date.parse(o.createdAt) > Date.now() - 86_400_000)
+        .filter((o) => !(o as StoredOrder & { _capi?: boolean })._capi && !o.suppressedAt && !["cancelado", "rechazado"].includes(o.status) && Date.parse(o.createdAt) < until && Date.parse(o.createdAt) > Date.now() - 86_400_000)
         .slice(0, limit)
         .map((o) => ({ id: o.id, campaignId: o.campaignId }));
     },

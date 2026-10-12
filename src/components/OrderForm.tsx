@@ -122,6 +122,8 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
 }) {
   const t = design.thanks;
   const total = totalOf(data);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titleRef.current?.focus({ preventScroll: true }), []);
   const msg = t.message.replaceAll("{codigo}", data.code).replaceAll("{total}", formatCop(total)).replaceAll("{marca}", brand);
   const waText = orderWhatsappText(data.code, data.order, data.q, data.items, { upsell: data.upsell ?? null, totalCop: total });
   return (
@@ -130,7 +132,7 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
         {Array.from({ length: 12 }, (_, i) => <i key={i} style={{ ["--a" as string]: `${i * 30}deg` }} />)}
         <span className="co-check"><Icon d={I.check} size={40} /></span>
       </div>
-      <h2 tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })} style={{ outline: "none" }}>{t.title}</h2>
+      <h2 tabIndex={-1} ref={titleRef} style={{ outline: "none" }}>{t.title}</h2>
       <p className="co-msg">{msg}</p>
       <div className="co-receipt">
         <div className="r-head"><span>Pedido</span><strong>{data.code}</strong></div>
@@ -326,7 +328,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
         <ThanksCard data={placed} brand={brand} design={design} whatsapp={whatsapp} showWhatsapp={showWhatsapp && design.thanks.showWhatsapp} slug={slug} storeUrl={storeUrl} storeLabel={storeLabel} onClose={onDone} />
       )}
       {phase === "done" && placed && !onDone && (
-        <div className="co-modal" role="dialog" aria-modal="true" aria-label={design.thanks.title} tabIndex={-1} ref={(el) => el?.focus()}>
+        <div className="co-modal" role="dialog" aria-modal="true" aria-label={design.thanks.title}>
           <div className="co-modal-card">
             <ThanksCard data={placed} brand={brand} design={design} whatsapp={whatsapp} showWhatsapp={showWhatsapp && design.thanks.showWhatsapp} slug={slug} storeUrl={storeUrl} storeLabel={storeLabel} onClose={() => window.location.reload()} />
           </div>
@@ -369,7 +371,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
             </div>
           </header>
 
-          {images.length > 1 && phase === "offer" && (
+          {images.length > 1 && (steps && hasPick ? phase === "offer" : phase === "data") && (
             <div className="co-gallery" aria-label={`Fotos de ${product}`}>
               {images.map((u, i) => <img key={u} src={u} alt={`${product}, foto ${i + 1}`} loading="lazy" />)}
             </div>

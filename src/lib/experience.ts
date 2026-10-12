@@ -266,7 +266,7 @@ export function defaultExperience(): Experience {
     },
     chat: { enabled: true, placeholder: "Escribe algo…" },
     showcase: { images: [], compareAtCop: 0, badge: "🔥 Oferta del live", card: true, cardAt: 4, buyLabel: "Comprar" },
-    flash: { enabled: false, startAt: 20, minutes: 10, text: "⚡ Precio del live termina en" },
+    flash: { enabled: false, startAt: 20, minutes: 10, text: "⚡ Oferta del live · tiempo en vivo" },
     cta: { label: "🛍 Pedir aquí", action: "form", url: "" },
     end: {
       title: "El live terminó",
@@ -515,8 +515,8 @@ export function validateExperience(raw: unknown): Record<string, string> {
   const fm = obj(r.form), fc = obj(fm.colors), up = obj(fm.upsell);
   check("policyUrl", fm.policyUrl);
   // Con el nombre de marca más largo (60), el texto debe seguir cabiendo en la base (A12-01).
-  if (typeof fm.consent === "string" && fm.consent.trim() && !legalText(fm.consent.replaceAll("{marca}", "M".repeat(60))))
-    e.consent = "Autorización: máximo 700 caracteres ya con el nombre de la marca";
+  if (typeof fm.consent === "string" && fm.consent.trim() && !legalText(fm.consent.replaceAll("{marca}", "M".repeat(80))))
+    e.consent = "Autorización: máximo 700 caracteres ya con el nombre de la marca (hasta 80)";
   if (fm.coverage !== undefined && departamentosFor(normalizeCoverage(fm.coverage)).length === 0) e.coverage = "Zonas de envío: deja al menos un municipio habilitado";
   check("productImage", fm.productImage);
   check("upsellImage", up.imageUrl);

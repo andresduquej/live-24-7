@@ -46,9 +46,10 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
     const k = `lv_flash_${slug}`;
     let at = Date.now();
     try {
-      const v = Number(sessionStorage.getItem(k));
-      if (v > 0 && v <= at) at = v;
-      else sessionStorage.setItem(k, String(at));
+      // Una sola cuenta por visitante (también en otras pestañas) durante 24 h (A13-07).
+      const v = Number(localStorage.getItem(k));
+      if (v > 0 && v <= at && at - v < 86_400_000) at = v;
+      else localStorage.setItem(k, String(at));
     } catch {}
     setFlashStart(at);
   }, [fl.enabled, fl.startAt, time, flashStart, slug]);

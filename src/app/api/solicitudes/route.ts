@@ -50,6 +50,20 @@ export async function POST(req: Request) {
     const { items, error } = validateItems(p.options, q0.qty, body.items);
     if (error) return NextResponse.json({ message: error, errors: { items: error } }, { status: 422 });
     const q = withExtras(q0, p.options, items); // recargos por talla (D-45)
+    // Reintento de una solicitud ya registrada (A13-01/02/09): ANTES de las comprobaciones de cambios, para que un
+    // reintento legítimo por red no termine en un pedido duplicado. Igual → el pedido guardado; distinto → 409.
+    const prev = await store.findOrderByRequest(requestId);
+    if (prev) {
+      const key = (x: { size: string; color: string }[] = []) => x.map((i) => `${i.size}|${i.color}`).join(",");
+      const same =
+        prev.campaignId === campaign.id && prev.quantity === q.qty && prev.totalCop - (prev.upsellCop ?? 0) === q.totalCop &&
+        key(prev.items) === key(items) && prev.nombres === order.nombres && prev.telefono === order.telefono &&
+        prev.departamento === order.departamento && prev.municipio === order.municipio && prev.direccion === order.direccion &&
+        (prev.complemento ?? "") === (order.complemento ?? "") && (prev.correo ?? "") === (order.correo ?? "");
+      if (!same)
+        return NextResponse.json({ message: "Ya registramos un pedido distinto desde esta pantalla. Revisa los datos y confirma de nuevo.", replay: true }, { status: 409 });
+      return NextResponse.json({ code: prev.code, stored: store.kind === "supabase", quote: { ...q, qty: prev.quantity, totalCop: prev.totalCop - (prev.upsellCop ?? 0) } }, { status: 200 });
+    }
     // El comprador confirma un total: si la oferta cambió mientras llenaba el formulario, no se cobra
     // otro precio en silencio (A-009 R3-02).
     if (body.expectedTotalCop !== undefined && Number(body.expectedTotalCop) !== q.totalCop) {
@@ -68,7 +82,7 @@ export async function POST(req: Request) {
     // el vigente (si cambió mientras llenaba el formulario, se le muestra el nuevo).
     if (tiendaConfig(campaign.storeKey) && !policy)
       return NextResponse.json({ message: "No pudimos cargar la autorización de datos. Intenta de nuevo en un momento." }, { status: 503 });
-    if (policy && body.policyVersion !== undefined && body.policyVersion !== policy.version)
+    if (policy && body.policyVersion !== policy.version)
       return NextResponse.json({ message: "Actualizamos la autorización de datos. Revísala y confirma de nuevo.", stale: true }, { status: 409 });
     const shown = campaign.experience.form.consent.replaceAll("{marca}", campaign.brand);
     // A12-05: el texto de la campaña que se guarda debe ser el que vio (si el operador lo cambió, se le muestra el nuevo).
@@ -107,9 +121,7 @@ export async function POST(req: Request) {
     for (let attempt = 0; ; attempt++) {
       try {
         const { order: saved, created } = await store.createOrder({ ...base, code: newCode() });
-        // A12-03: la misma solicitud repetida con otra oferta, otro total u otra campaña no devuelve el pedido viejo.
-        if (!created && (saved.campaignId !== campaign.id || saved.quantity !== q.qty || saved.totalCop !== q.totalCop - (saved.upsellCop ?? 0)))
-          return NextResponse.json({ message: "Ya registramos un pedido distinto desde esta pantalla. Revisa los datos y confirma de nuevo.", replay: true }, { status: 409 });
+        // Carrera entre dos envíos simultáneos de la misma solicitud: el segundo recibe el pedido del primero.
         // Conversión de compra por servidor, DESPUÉS de responder y una sola vez, con el total final:
         // sin upsell se envía ya; con upsell, al aceptarlo/rechazarlo o al vencer su ventana (D-44).
         const up = campaign.experience.form.upsell;

@@ -194,6 +194,11 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       return { order: toOrder(again[0]), created: false };
     },
 
+    async findOrderByRequest(requestId) {
+      if (!isId(requestId)) return null;
+      const r = (await json<Row[]>(await call(`orders?select=*&request_id=eq.${requestId}&deleted_at=is.null&limit=1`), "leer pedido"))[0];
+      return r ? toOrder(r) : null;
+    },
     async allowSubmit(ipHash, max, windowMs) {
       // Una sola función en la base con bloqueo por IP: atómico bajo concurrencia (A-001 H-03).
       const res = await call("rpc/allow_submit", {
@@ -249,7 +254,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     async pendingConversions(olderThanSeconds, limit) {
       const until = new Date(Date.now() - olderThanSeconds * 1000).toISOString();
       const since = new Date(Date.now() - 24 * 3600_000).toISOString();
-      const rows = await json<Row[]>(await call(`orders?select=id,campaign_id&capi_sent_at=is.null&deleted_at=is.null&created_at=lt.${until}&created_at=gt.${since}&order=created_at.asc&limit=${Math.min(Math.max(limit, 1), 50)}`), "conversiones pendientes");
+      const rows = await json<Row[]>(await call(`orders?select=id,campaign_id&capi_sent_at=is.null&deleted_at=is.null&suppressed_at=is.null&status=not.in.(cancelado,rechazado)&created_at=lt.${until}&created_at=gt.${since}&order=created_at.asc&limit=${Math.min(Math.max(limit, 1), 50)}`), "conversiones pendientes");
       return rows.map((r) => ({ id: String(r.id), campaignId: String(r.campaign_id) }));
     },
     async claimConversion(orderId) {

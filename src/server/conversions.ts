@@ -140,7 +140,7 @@ export async function dispatchPurchase(
     const total = await store.claimConversion(orderId);
     if (total === null) return; // ya se envió
     const o = await store.getOrder(orderId);
-    if (!o) return;
+    if (!o || o.suppressedAt || ["cancelado", "rechazado"].includes(o.status)) return; // A13-03
     await sendPurchase(px, {
       eventId: o.requestId, orderCode: o.code, valueCop: total,
       contentName: o.upsellName ? `${o.producto} + ${o.upsellName}` : o.producto,

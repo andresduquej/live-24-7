@@ -63,3 +63,9 @@ test("resumen de lives por marca (sección «🔴 Live» de la tienda): solo su 
   assert.deepEqual(Object.keys(me).sort(), ["creado", "estado", "nombre", "pedidos", "slug", "upsellPct", "ventasCop", "visitas"]);
   assert.equal((await s.brandLiveSummary(randomUUID(), new Date(0), new Date())).length, 0);
 });
+
+test("A13-10: el texto legal se valida con el nombre de marca más largo (80)", () => {
+  // «{marca} » + 630: con una marca de 60 caben (691), con 80 no (711)
+  const t = "{marca} " + "x".repeat(630);
+  assert.ok(validateExperience({ form: { consent: t } }).consent);
+});

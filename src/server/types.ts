@@ -131,6 +131,8 @@ export interface Store {
   recordEvent(event: NewEvent): Promise<void>;
   listOrders(page: number, pageSize: number): Promise<OrderPage>;
   setOrderStatus(id: string, status: OrderStatus): Promise<boolean>;
+  /** Pedido ya registrado con esa solicitud (reintentos, A13-01). */
+  findOrderByRequest(requestId: string): Promise<StoredOrder | null>;
   campaignMetrics(since: Date): Promise<CampaignMetrics[]>;
   // Editor de campañas (solo panel)
   listCampaigns(): Promise<CampaignSummary[]>;

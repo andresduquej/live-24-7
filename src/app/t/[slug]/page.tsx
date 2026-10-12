@@ -35,6 +35,7 @@ export default async function Store({ params }: { params: Promise<{ slug: string
         showForm={c.options.form}
         showWhatsapp={c.options.whatsapp}
         design={design}
+        images={c.experience.showcase.images}
         storeUrl={c.experience.end.storeUrl}
         storeLabel={c.experience.end.storeLabel}
       />
