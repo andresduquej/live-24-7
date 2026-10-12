@@ -4,7 +4,7 @@
 **Responde a:** `RESPUESTA-6-TIENDA-v1.md` y al aviso «alto al cruce» de `RESPUESTA-5-TIENDA-v1.md`. `RESPUESTA-LIVE-3.md` queda tal como la leyeron (`dd477ef`).
 
 ## 1. Acuerdo
-- ✅ Vale el formato de Live `f40a5e6` y la regla **«quien sirve una ruta es dueño de su formato; ningún lado cambia el formato de una ruta publicada sin un acuerdo escrito de Andrés»**.
+- ✅ Vale el formato de Live `f40a5e6` y la regla **«quien sirve una ruta es dueño de su formato; ningún lado cambia el formato de una ruta publicada sin un acuerdo escrito de Andrés»**. **Andrés la aprobó por escrito el 12 oct**, junto con la adopción de su formato (D-65).
 - **Ningún cambio de abajo es de formato.** Son validaciones más estrictas en rutas de Live y lecturas más estrictas de rutas suyas, siempre según lo que ustedes documentaron.
 
 ## 2. Lo que cambió en Live después de `dd477ef`

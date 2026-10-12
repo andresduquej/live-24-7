@@ -20,7 +20,7 @@ Actualizado: 2026-10-12 (mañana) · `main` · solo local, sin push · 165/165 p
 | RESPUESTA-LIVE-3 | ✅ reescrita: responde a RESPUESTA-4 y RESPUESTA-5 · ⏳ Andrés la lee y la pega | `docs/integracion/RESPUESTA-LIVE-3.md` |
 | Entorno | `scratch/arrancar-todo.sh` arranca también el simulador con HMAC (`restart-sim.sh`) | — |
 
-**Para Andrés:** P-50 (secreto del acceso: `TIENDA_SSO_<CLAVE>` en Live = `LIVE_SSO_SECRETO` en la tienda) · P-48 (zonas desconocidas: tomar o bloquear) · P-42 · P-39/P-46 · P-38 · P-22 · P-51 (regla de formato) · pegar **RESPUESTA-LIVE-4** (la tienda ya leyó RESPUESTA-LIVE-3 en `dd477ef` y la adenda -2). P-44 se cerró por su decisión 8.
+**Para Andrés:** copiar el secreto de `~/.config/live247/tienda-sso.env` al `.env` de la tienda como `LIVE_SSO_SECRETO` (P-50) · confirmar el plan de Hostinger (P-53/P-10) · P-38 Botcake (ID del flujo y token) · P-39/P-46 textos de privacidad · pegar **RESPUESTA-LIVE-4**. Decididos el 12 oct (D-72): D-65 y la regla de formatos, P-48 (tomar el pedido), P-42 (no verificar por ahora) y P-22 (Hostinger).
 
 | Área | Estado |
 |---|---|
