@@ -11,6 +11,7 @@ import {
   type DraftErrors,
 } from "@/lib/campaignDraft";
 import { formatCop } from "@/lib/campaigns";
+import type { Imported } from "@/lib/catalog";
 import { INTENT_LABEL } from "@/lib/chatIntent";
 import { DIVIPOLA, normalizeCoverage } from "@/lib/order";
 import { FIELD_KEYS, FONTS, FONT_LABEL, OPTIONAL_FIELDS, TEMPLATES, TEMPLATE_KEYS, type Experience, type TemplateKey } from "@/lib/experience";
@@ -31,6 +32,35 @@ export default function CampaignEditor({ initial, lockBrand = false }: { initial
   const [lineErrors, setLineErrors] = useState<string[]>([]);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Catálogo de la tienda (N2): solo marcas conectadas.
+  const [catalog, setCatalog] = useState<{ productoId: string; nombre: string; importado: Imported }[] | null>(null);
+  const [catalogMsg, setCatalogMsg] = useState<{ ok: boolean; text: string; warnings?: string[] } | null>(null);
+  const loadCatalog = async () => {
+    setCatalogMsg({ ok: true, text: "Consultando la tienda…" });
+    try {
+      const r = await fetch(`/api/admin/catalogo?marca=${encodeURIComponent(d.brand.id ?? "")}`);
+      const j = await r.json();
+      if (!r.ok) return setCatalogMsg({ ok: false, text: j.message ?? "No se pudo leer el catálogo" });
+      setCatalog(j.productos);
+      setCatalogMsg(j.productos.length ? null : { ok: false, text: "La tienda no tiene productos con «Disponible en el live» encendido" });
+    } catch {
+      setCatalogMsg({ ok: false, text: "La tienda no respondió. Intenta de nuevo." });
+    }
+  };
+  const applyImport = (im: Imported) => {
+    setD((x) => {
+      const e = structuredClone(x.experience);
+      if (im.image && !e.showcase.images.length) e.showcase.images = [im.image];
+      if (im.upsell)
+        e.form.upsell = { ...e.form.upsell, enabled: true, productName: im.upsell.nombre, sku: im.upsell.sku, regularCop: im.upsell.precio, offerCop: im.upsell.precioOferta, imageUrl: im.upsell.imagen ?? e.form.upsell.imageUrl };
+      return { ...x, product: { ...x.product, name: im.name, priceCop: im.priceCop }, experience: e };
+    });
+    setSizesText(formatSizes(im.options));
+    setColorsText(im.options.colors.join(", "));
+    setTiersText(formatTiers(im.options.tiers));
+    setSkusText(formatSkus(im.options));
+    setCatalogMsg({ ok: true, text: `Importado «${im.name}» de la tienda${im.upsell ? " con su upsell" : ""}. Revisa y guarda.`, warnings: im.warnings });
+  };
   const [slugTouched, setSlugTouched] = useState(Boolean(initial.id));
   const isNew = !d.id;
 
@@ -181,6 +211,34 @@ export default function CampaignEditor({ initial, lockBrand = false }: { initial
 
       <fieldset>
         <legend>Producto</legend>
+        {d.brand.id && (
+          <div className="catalog">
+            <button type="button" className="cta small ghost" onClick={loadCatalog}>⇣ Importar de la tienda</button>
+            <small className="hint">Trae nombre, precio, tallas, colores, SKU, paquetes y upsell tal como están en la tienda (la tienda manda en el precio).</small>
+            {catalog && catalog.length > 0 && (
+              <ul className="catalog-list">
+                {catalog.map((p) => (
+                  <li key={p.productoId}>
+                    <span>
+                      <strong>{p.nombre}</strong> · {formatCop(p.importado.priceCop)}
+                      {p.importado.options.sizes.length > 0 && <small> · {p.importado.options.sizes.length} tallas</small>}
+                      {p.importado.upsell && <small> · upsell: {p.importado.upsell.nombre}</small>}
+                    </span>
+                    <button type="button" className="link" onClick={() => applyImport(p.importado)}>Usar este</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {catalogMsg && (
+              <div className={catalogMsg.ok ? "ok" : "err"} role="status">
+                {catalogMsg.text}
+                {catalogMsg.warnings && catalogMsg.warnings.length > 0 && (
+                  <ul>{catalogMsg.warnings.map((w) => <li key={w}>⚠️ {w}</li>)}</ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <label>
           Nombre
           <input value={d.product.name} onChange={(e) => setProduct("name", e.target.value)} />

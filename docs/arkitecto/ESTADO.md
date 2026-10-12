@@ -22,6 +22,11 @@ Actualizado: 2026-10-11 (noche, tarde) · `main` · solo local, sin push · 115/
 - ⏳ `docs/integracion/RESPUESTA-LIVE-3.md` para que Andrés la pegue a la tienda. ⏳ `LIVE_SSO_SECRETO` real: lo genera Andrés en ambos `.env`.
 - ⏳ Auditoría A-015 (D-60 + D-61) en curso; D-62 (SSO) entra en la siguiente.
 
+### Noche 11 oct (tarde) · 127/127
+- ✅ D-63 N1 zonas de la tienda + N2 «Importar de la tienda» (probado en el editor con el simulador: importa la camiseta con 6 tallas, recargos XXL/XXXL, SKU, packs y upsell; avisa «Agotado XXXL · Mandarina»).
+- ✅ D-64 base local persistente. Hubo un reinicio del equipo (~21:32) que borró las bases efímeras y cortó las auditorías. Recuperación: `scratch/arrancar-todo.sh` + `scratch/seed-yt.sh` + `scratch/seed-demo.sh`.
+- 🔄 Auditoría A-015c con Codex (solo lectura) en `scratch/audit-a015c/` (informe.md al terminar; log codex.log). D-63 queda para A-016.
+
 **Decisiones de Andrés pendientes:** precio del collar (P-44, se resuelve con N2) · doble opt-in WhatsApp (P-42) · retención del chat 180 días y aviso de privacidad (P-39, P-46) · Botcake: ID de flujo, página y token (P-38) · dónde se aloja Live (P-22).
 
 ---|---|

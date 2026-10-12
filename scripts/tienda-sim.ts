@@ -2,7 +2,7 @@
 // Uso:  node --experimental-strip-types scripts/tienda-sim.ts   (puerto 3901, token «tok-sim»)
 // Control de pruebas (sin auth, solo local):
 //   POST /_sim/estado {clave, estado, guia?, transportadora?, rastreo?}  → simula Pancake/Dropi cambiando el pedido
-//   POST /_sim/modo   {caida?: boolean, politica?: "v1"|"v2"}            → tienda caída / política nueva
+//   POST /_sim/modo   {caida?: boolean, politica?: "v1"|"v2", zonas?: string[]}            → tienda caída / política nueva
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { createHash } from "node:crypto";
 
@@ -20,6 +20,7 @@ const POLICIES: Record<string, string> = {
 
 function unitPrice(sku: string): number | null {
   if (UPSELL[sku]) return UPSELL[sku];
+  if (sku === "GOR-BOR") return 39900;
   const m = /^CAM-TF-([A-Z]{1,4})-[A-Z]{2,6}$/.exec(sku);
   return m ? BASE + (SIZE_EXTRA[m[1]] ?? 0) : null;
 }
@@ -42,6 +43,7 @@ export function startSim(opts: { port?: number; token?: string } = {}): Promise<
   const token = opts.token ?? "tok-sim";
   const orders = new Map<string, { hash: string; order: SimOrder }>();
   let down = false, policy = "v1", prevPolicy = "v1", seq = 1000;
+  let zones: string[] = ["88"]; // San Andrés sin envío (como en la prueba de la tienda)
   const hits: number[] = [];
   const sim = { orders, calls: 0 } as Sim;
 
@@ -63,6 +65,7 @@ export function startSim(opts: { port?: number; token?: string } = {}): Promise<
       const b = JSON.parse(raw || "{}");
       if (typeof b.caida === "boolean") down = b.caida;
       if (b.politica && POLICIES[b.politica]) [prevPolicy, policy] = [policy, b.politica];
+      if (Array.isArray(b.zonas)) zones = b.zonas;
       return send(200, { down, policy });
     }
     sim.calls++;
@@ -73,6 +76,20 @@ export function startSim(opts: { port?: number; token?: string } = {}): Promise<
     if (hits.push(now) > 60) return send(429, { error: "limite" });
 
     if (url.pathname === "/integracion/live/politica" && req.method === "GET") return send(200, { texto: POLICIES[policy], version: policy });
+    if (url.pathname === "/integracion/live/productos" && req.method === "GET") {
+      const colores: [string, string][] = [["Negro", "NEG"], ["Blanco", "BLA"], ["Mandarina", "MAN"]];
+      const tallas = ["S", "M", "L", "XL", "XXL", "XXXL"];
+      const camiseta = {
+        productoId: "12", nombre: "Camiseta tela fría", imagen: "https://picsum.photos/seed/camiseta/600/600", disponibleLive: true, precioBase: BASE,
+        variantes: tallas.flatMap((t) => colores.map(([c, k]) => ({ sku: `CAM-TF-${t}-${k}`, talla: t, color: c, precio: BASE + (SIZE_EXTRA[t] ?? 0), disponible: !(t === "XXXL" && k === "MAN") }))),
+        paquetes: Object.entries(PACKS).map(([q, total]) => ({ cantidad: Number(q), total, etiqueta: `Pack x${q}` })),
+        upsell: { sku: "COLLAR-CONCHAS", nombre: "Collar de conchas", imagen: "https://picsum.photos/seed/collar/400/400", precio: 25000, precioOferta: UPSELL["COLLAR-CONCHAS"], activo: true },
+      };
+      const gorra = { productoId: "13", nombre: "Gorra bordada", imagen: null, disponibleLive: true, precioBase: 39900, variantes: [{ sku: "GOR-BOR", talla: "", color: "", precio: 39900, disponible: true }], paquetes: [], upsell: null };
+      const list = url.searchParams.get("upsell") === "1" ? [camiseta] : [camiseta, gorra];
+      return send(200, list);
+    }
+    if (url.pathname === "/integracion/live/zonas" && req.method === "GET") return send(200, { version: `z${zones.join(",").length}`, excluidos: zones });
 
     const m = /^\/integracion\/live\/pedidos(?:\/([^/]+))?$/.exec(url.pathname);
     if (m && req.method === "GET" && m[1]) {

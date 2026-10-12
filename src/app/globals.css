@@ -296,3 +296,7 @@ a{color:inherit}
 .co-gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 0 12px;padding-bottom:4px}
 .co-gallery img{flex:none;width:118px;height:118px;object-fit:cover;border-radius:12px;scroll-snap-align:start;background:#f3f3f5}
 .pflash.over{background:#555;color:#fff}
+.catalog{display:grid;gap:.4rem;margin-bottom:.8rem;padding:.7rem;border:1px dashed #c9c9d6;border-radius:12px}
+.catalog-list{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
+.catalog-list li{display:flex;justify-content:space-between;gap:.6rem;align-items:center;padding:.4rem .5rem;background:#f6f6fa;border-radius:8px}
+.catalog .ok ul,.catalog .err ul{margin:.3rem 0 0;padding-left:1rem}

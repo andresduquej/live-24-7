@@ -2,6 +2,7 @@
 // Solo servidor. Red interna: TIENDA_URL (p. ej. http://api:3000). Token por marca: TIENDA_TOKEN_<CLAVE>.
 import { createHash } from "node:crypto";
 import { legalText } from "../lib/experience.ts";
+import { parseCatalog, type CatalogProduct } from "../lib/catalog.ts";
 import daneCodes from "../data/dane.json" with { type: "json" };
 import { skuFor, type ProductOptions } from "../lib/pricing.ts";
 import type { IntegrationContext } from "./types.ts";
@@ -170,6 +171,62 @@ export async function getPolicy(cfg: TiendaConfig, opts: { fetch?: Fetch; force?
     return p;
   } catch {
     return hit?.p ?? null; // si la tienda no responde se usa la última conocida
+  }
+}
+
+// Zonas sin envío de la tienda (N1, RESPUESTA-3 §2/§5): códigos DIVIPOLA de 2 (departamento) o 5 (municipio).
+// Se consulta cada 10 min como la política; si la tienda no responde se usa la última conocida.
+export type StoreZones = { version: string; excluded: string[] };
+const zonesCache = new Map<string, { z: StoreZones; at: number }>();
+export function clearZonesCache() {
+  zonesCache.clear();
+}
+const CODE_TO_KEY = new Map<string, string>(Object.entries(DANE).map(([k, c]) => [c as string, k]));
+const DEP_BY_CODE = new Map<string, string>();
+for (const [k, c] of Object.entries(DANE)) DEP_BY_CODE.set((c as string).slice(0, 2), k.split("|")[0]);
+
+/** Códigos DIVIPOLA → claves de cobertura de Live («Departamento» o «Departamento|Municipio»). Ignora desconocidos. */
+export function zonesToCoverage(codes: string[]): string[] {
+  const out: string[] = [];
+  for (const c of codes) {
+    if (/^\d{2}$/.test(c) && DEP_BY_CODE.has(c)) out.push(DEP_BY_CODE.get(c)!);
+    else if (/^\d{5}$/.test(c) && CODE_TO_KEY.has(c)) out.push(CODE_TO_KEY.get(c)!);
+  }
+  return out;
+}
+
+export async function getZones(cfg: TiendaConfig, opts: { fetch?: Fetch; force?: boolean; ttlMs?: number } = {}): Promise<StoreZones | null> {
+  const hit = zonesCache.get(cfg.key);
+  if (hit && !opts.force && Date.now() - hit.at < (opts.ttlMs ?? 600_000)) return hit.z;
+  try {
+    const res = await (opts.fetch ?? fetch)(`${cfg.url}/integracion/live/zonas`, {
+      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(4000), redirect: "error",
+    });
+    if (!res.ok) return hit?.z ?? null;
+    const d = (await res.json()) as Record<string, unknown>;
+    const list = Array.isArray(d.excluidos) ? d.excluidos.filter((x): x is string => typeof x === "string" && /^\d{2}(\d{3})?$/.test(x)).slice(0, 2000) : null;
+    const version = typeof d.version === "string" ? d.version.trim().slice(0, 64) : "";
+    if (!list || !version) return hit?.z ?? null;
+    const z = { version, excluded: zonesToCoverage(list) };
+    zonesCache.set(cfg.key, { z, at: Date.now() });
+    return z;
+  } catch {
+    return hit?.z ?? null;
+  }
+}
+
+/** Catálogo de la tienda para el live (N2 ampliado). null si no responde. Sin caché: lo pide el editor. */
+export async function getCatalog(cfg: TiendaConfig, opts: { fetch?: Fetch; upsell?: boolean } = {}): Promise<CatalogProduct[] | null> {
+  try {
+    const res = await (opts.fetch ?? fetch)(`${cfg.url}/integracion/live/productos${opts.upsell ? "?upsell=1" : ""}`, {
+      headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(6000), redirect: "error",
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    if (text.length > 2_000_000) return null;
+    return parseCatalog(JSON.parse(text));
+  } catch {
+    return null;
   }
 }
 

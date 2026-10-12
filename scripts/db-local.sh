@@ -10,15 +10,27 @@ cd "$(dirname "$0")/.."
 N="${DB_NAME:-live247}"
 NET=$N-net; PG=$N-pg; REST=$N-rest
 PG_PORT="${PG_PORT:-55432}"; REST_PORT="${REST_PORT:-55433}"
+# Persistente por defecto en la instancia principal (sobrevive a reinicios del equipo); las aisladas de pruebas
+# y auditorías son efímeras. PERSIST=1|0 lo fuerza.
+PERSIST="${PERSIST:-$([ "$N" = live247 ] && echo 1 || echo 0)}"
 psql() { docker exec -i "$PG" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 
 up() {
   docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
   if ! docker ps --format '{{.Names}}' | grep -qx "$PG"; then
-    docker run -d --rm --name "$PG" --network "$NET" -e POSTGRES_PASSWORD=local \
-      -p 127.0.0.1:$PG_PORT:5432 postgres:17-alpine >/dev/null
+    docker rm -f "$PG" >/dev/null 2>&1 || true
+    if [ "$PERSIST" = 1 ]; then
+      docker run -d --restart unless-stopped --name "$PG" --network "$NET" -e POSTGRES_PASSWORD=local \
+        -v "$N-data:/var/lib/postgresql/data" -p 127.0.0.1:$PG_PORT:5432 postgres:17-alpine >/dev/null
+    else
+      docker run -d --rm --name "$PG" --network "$NET" -e POSTGRES_PASSWORD=local \
+        -p 127.0.0.1:$PG_PORT:5432 postgres:17-alpine >/dev/null
+    fi
     for _ in $(seq 30); do docker exec "$PG" pg_isready -U postgres -q && break; sleep 1; done
     sleep 2
+  fi
+  # Base nueva (sin tablas): roles, migraciones y datos de ejemplo. Una base persistente ya iniciada se conserva.
+  if [ "$(docker exec "$PG" psql -U postgres -qtAc "select to_regclass('public.brands') is null")" = t ]; then
     # Simula los roles de Supabase y sus permisos por defecto ANTES de la migración,
     # para comprobar que la migración se los quita (A-001 H-14).
     psql <<'SQL'
@@ -37,7 +49,8 @@ grant service_role, anon to authenticator;
 SQL
   fi
   if ! docker ps --format '{{.Names}}' | grep -qx "$REST"; then
-    docker run -d --rm --name "$REST" --network "$NET" -p 127.0.0.1:$REST_PORT:3000 \
+    docker rm -f "$REST" >/dev/null 2>&1 || true
+    docker run -d $([ "$PERSIST" = 1 ] && echo "--restart unless-stopped" || echo "--rm") --name "$REST" --network "$NET" -p 127.0.0.1:$REST_PORT:3000 \
       -e PGRST_DB_URI="postgres://authenticator:local@$PG:5432/postgres" \
       -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=service_role -e PGRST_SERVER_PORT=3000 \
       public.ecr.aws/supabase/postgrest:v14.12 >/dev/null
@@ -76,11 +89,14 @@ SQL
 }
 
 down() { docker rm -f "$REST" "$PG" >/dev/null 2>&1 || true; echo "Detenida."; }
+# Borra también los datos de la instancia persistente (irreversible).
+wipe() { down; docker volume rm "$N-data" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; echo "Datos borrados."; }
 
 case "${1:-up}" in
   up) up; check ;;
   check) check ;;
   down) down ;;
-  reset) down; up; check ;;
-  *) echo "Uso: $0 up|down|reset|check"; exit 1 ;;
+  reset) wipe; up; check ;;
+  wipe) wipe ;;
+  *) echo "Uso: $0 up|down|reset|wipe|check"; exit 1 ;;
 esac

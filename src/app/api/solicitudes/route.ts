@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { dispatchPurchase, pixelCookies, upsellWindow } from "@/server/conversions";
 import { upsellToken } from "@/server/upsellToken";
 import { daneCode, tiendaConfig } from "@/server/tienda";
-import { storePolicyFor } from "@/server/storePolicy";
+import { storeCoverageFor, storePolicyFor } from "@/server/storePolicy";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
 import { flashExtraCop, legalText, textHash } from "@/lib/experience";
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
 
     // El producto y el precio salen de la campaña, nunca del navegador.
     const order = normalizeOrder({ ...body, producto: campaign.product.name });
-    const errors = validateOrder(order, campaign.experience.form.coverage);
+    const errors = validateOrder(order, await storeCoverageFor(campaign)); // + zonas sin envío de la tienda (N1)
     if (Object.keys(errors).length) {
       return NextResponse.json({ message: "Revisa los datos", errors }, { status: 422 });
     }
