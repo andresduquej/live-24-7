@@ -1,9 +1,26 @@
 # Estado
 
-Actualizado: 2026-10-11 (noche) · `main@e25865a` · solo local, sin push · 102/102 pruebas (base aislada, D-53) · build 16/16
+Actualizado: 2026-10-11 (noche, tarde) · `main` · solo local, sin push · 115/115 pruebas (base aislada, D-53) · build 18/18
 
 | Área | Estado |
 |---|---|
+| Live (video, chat simulado, espectadores, corazones, sin pausa/zoom, WhatsApp) | ✅ D-32..D-35, D-47, D-51 |
+| Vitrina: tarjeta del producto, fotos, cuenta regresiva configurable (reinicia / sube el precio con permiso firmado) | ✅ D-56, D-60 · D-60 sin auditar |
+| Checkout (pasos/compacto, plantillas, packs, tallas, upsell, zonas de envío, envío gratis) | ✅ D-42..D-46, D-54, D-55 · A-012 y A-013 corregidas |
+| Integración Live → tienda + resumen `GET /api/integracion/lives` | ✅ contra simulador · A-010 corregida · D-58 |
+| Dominio propio por marca (`/api/integracion/dominio`, TXT, aislamiento por host) | 🔄 D-59 hecho; **A-014 a medio corregir** (ver abajo) |
+| Chat → panel + seguimiento Botcake | ✅ simulado · A-011 corregida · ⛔ Botcake real (P-38) |
+| Tienda (Comercio Colombia) | ⏳ Andrés le pegó RESPUESTA-LIVE-2, LIVE-EN-PANEL-TIENDA y la adenda -2; esperando respuesta (N1 zonas, N2 catálogo upsell, sección 🔴 Live) |
+| Despliegue | ⛔ Supabase real sin migraciones 3–16 (P-15) · Vercel/Traefik sin decidir (P-22) · Mux 401 · Dropi 401 |
+
+### A-014 en curso (informe: auditorias/A-014-informe.md)
+- ✅ Migración 16 `domain_phases` aplicada en live247 y live247t (up×2/down×2/up probado): `live_domain_set_at`, `live_domain_active_at`, `live_domain_fail_at`; unicidad solo entre verificados.
+- ⏳ Falta el código: (1) estados sin_dominio → pendiente_dns → pendiente_https → activo; comprobar https con `/api/salud` antes de activar; `brandByDomain` y `publicOrigin` solo con activo (A14-01/03); pendientes caducan a 7 días; barrido que re-verifica TXT y desactiva tras 24 h sin TXT. (2) Host estricto: principal = host de APP_ORIGIN (+ `LIVE_EXTRA_HOSTS`); marca activa; resto 404; base caída → error sin caché (A14-02). (3) Caché en globalThis, TTL 30 s, máx. 500 hosts (A14-04/05). (4) Solo cabecera `host`, sin X-Forwarded-Host (A14-07). (5) HSTS sin includeSubDomains (A14-08). (6) `/api/admin/*` 404 fuera del dominio principal: en `isAdmin`/`guardMutation` y login (A14-09). (7) PUT con `null` → 422 (A14-10). (8) IDN/punycode con `domainToASCII` y TLD `xn--` (A14-11). (9) Límite por marca además de por IP (A14-12). (10) Carrera de reintentos: comparar también cuando `created:false` (A14-06). Luego pruebas, build, auditoría de D-60 + A-014.
+- ⚠️ La prueba «un dominio no puede ser de dos marcas» de tests/domains.test.ts cambia de sentido con la migración 16 (exclusivo solo al verificar).
+
+**Decisiones de Andrés pendientes:** precio del collar (P-44, se resuelve con N2) · doble opt-in WhatsApp (P-42) · retención del chat 180 días y aviso de privacidad (P-39, P-46) · Botcake: ID de flujo, página y token (P-38) · dónde se aloja Live (P-22).
+
+---|---|
 | Live (video YouTube/Mux, chat simulado, espectadores 120–480, corazones, doble toque, sin pausa ni zoom, botón WhatsApp) | ✅ D-32..D-35, D-47, D-51 |
 | Checkout contra entrega (por pasos / compacto, 5 plantillas, packs, tallas con recargo, upsell 1 clic, gracias en ventana) | ✅ D-42..D-46 · flujo «compacto» y plantillas ≠ Live sin ver en navegador |
 | Envío incluido en el live · zonas de envío por campaña | ✅ D-54, D-55 (San Andrés y Leticia apagados en `yt-andres` como prueba) |
