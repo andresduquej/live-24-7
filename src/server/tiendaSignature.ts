@@ -33,3 +33,6 @@ export function matchBrand(
 }
 
 export const sigHash = (firma: string) => createHash("sha256").update(firma.toLowerCase()).digest("hex");
+
+/** Texto firmado de un GET de la tienda: la ruta con su consulta, SIN el método (RESPUESTA-5 §1 retiró A3). */
+export const getSigned = (u: URL) => `${u.pathname}${u.search}`;

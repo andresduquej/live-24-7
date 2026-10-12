@@ -1,10 +1,12 @@
 // Resumen de los lives de una marca para la sección «🔴 Live» del panel de la tienda (LIVE-EN-PANEL-TIENDA.md).
 // Forma acordada en RESPUESTA-4 §3 (A1/A2): sin dinero (lo calcula la tienda), visitas reales y pedidos que se
-// quedaron en Live. Firma (A3): X-Fecha (±5 min) y X-Firma = HMAC-SHA256 hex de «<X-Fecha>.GET <ruta con consulta>»
-// con TIENDA_HMAC_<CLAVE>. Solo lectura y sin datos de compradores: no se exige firma de un solo uso.
+// quedaron en Live. Firma: X-Fecha (±5 min) y X-Firma = HMAC-SHA256 hex de «<X-Fecha>.<ruta con consulta>» (sin método,
+// RESPUESTA-5 §1, D-65) con TIENDA_HMAC_<CLAVE>. Solo lectura y sin datos de compradores: no se exige firma de un solo uso.
+// `pedidos` y `creado` siguen saliendo (forma v1) porque el lector de la tienda se hizo con ella (RESPUESTA-5 §1); el
+// dinero no (decisión 1 de Andrés).
 import { NextResponse } from "next/server";
 import { clientIp, getStore, hashIp } from "@/server/store";
-import { fechaOk, matchBrand } from "@/server/tiendaSignature";
+import { fechaOk, getSigned, matchBrand } from "@/server/tiendaSignature";
 import { publicOrigin } from "@/server/domains";
 
 const ESTADO: Record<string, string> = { published: "publicado", draft: "borrador", paused: "pausado" };
@@ -18,7 +20,7 @@ export async function GET(req: Request) {
   const store = getStore();
   try {
     if (!(await store.allowSubmit("lives:" + hashIp(clientIp(req)), 60, 60_000))) return NextResponse.json({ error: "limite" }, { status: 429 });
-    const brand = matchBrand(await store.integratedBrands(), req.headers.get("x-firma"), fecha!, `GET ${u.pathname}${u.search}`);
+    const brand = matchBrand(await store.integratedBrands(), req.headers.get("x-firma"), fecha!, getSigned(u));
     if (!brand) return NextResponse.json({ error: "firma_invalida" }, { status: 401 });
     // Fechas AAAA-MM-DD en hora de Colombia (UTC−5), «hasta» incluido (A13-05). Solo dígitos y guiones: la ruta firmada
     // no cambia al re-codificarse (A13-04). Cualquier otro parámetro o formato → 422.
@@ -35,7 +37,11 @@ export async function GET(req: Request) {
     if (desde >= hasta || hasta - desde > MAX_DAYS * DAY) return NextResponse.json({ error: "datos", detalle: `periodo de 1 a ${MAX_DAYS} días` }, { status: 422 });
     const origin = (await publicOrigin(store, brand.id)) || u.origin;
     const panel = (process.env.APP_ORIGIN || u.origin).replace(/\/$/, "");
-    const rows = await store.brandLiveSummaryV2(brand.id, new Date(desde), new Date(hasta));
+    const [rows, v1] = await Promise.all([
+      store.brandLiveSummaryV2(brand.id, new Date(desde), new Date(hasta)),
+      store.brandLiveSummary(brand.id, new Date(desde), new Date(hasta)),
+    ]);
+    const old = new Map(v1.map((r) => [r.slug, r]));
     return NextResponse.json({
       generado: new Date().toISOString(),
       desde: new Date(desde).toISOString(),
@@ -43,7 +49,7 @@ export async function GET(req: Request) {
       lives: rows.map((r) => ({
         slug: r.slug, campanaId: r.campanaId, nombre: r.nombre, estado: ESTADO[r.estado] ?? r.estado,
         url: `${origin}/v/${r.slug}`, editorUrl: `${panel}/admin/campanas/${r.campanaId}`,
-        visitas: r.visitas,
+        visitas: r.visitas, pedidos: old.get(r.slug)?.pedidos ?? 0, creado: old.get(r.slug)?.creado ?? null,
         pedidosEnLive: { porRevisar: r.porRevisar, rechazadosTienda: r.rechazadosTienda, sinEnviar: r.sinEnviar },
         actualizado: r.actualizado,
       })),

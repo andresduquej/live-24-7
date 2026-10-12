@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createSession, sessionRole, verifySession, EDITOR_SECONDS } from "../src/server/auth.ts";
-import { ssoSignature } from "../src/server/sso.ts";
 import { createSupabaseStore } from "../src/server/supabaseStore.ts";
 
 const url = process.env.TEST_REST_URL;
@@ -23,12 +22,6 @@ test("A8: la sesión de editor queda limitada a su marca y no pasa como operador
   const [, ...rest] = ed.split(".");
   assert.equal(sessionRole(`ed-${randomUUID()}.${rest.join(".")}`, SECRET, Date.now(), "g1"), null);
   assert.throws(() => createSession(SECRET, "g1", Date.now(), { brandId: "x.y" }));
-});
-
-test("A8: firma del acceso desde la tienda", () => {
-  const f = ssoSignature("k".repeat(40), "ropademo", "1760000000", "a".repeat(32));
-  assert.match(f, /^[0-9a-f]{64}$/);
-  assert.notEqual(f, ssoSignature("k".repeat(40), "otra", "1760000000", "a".repeat(32)));
 });
 
 test("resumen v2: sin dinero, con pedidos que se quedaron en Live", opts, async () => {

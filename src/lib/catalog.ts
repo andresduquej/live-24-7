@@ -4,7 +4,7 @@
 import { SKU_RE, skuKey, type PackTier, type ProductOptions } from "./pricing.ts";
 
 export type CatalogVariant = { sku: string; talla: string; color: string; precio: number; disponible: boolean };
-export type CatalogUpsell = { sku: string; nombre: string; imagen: string | null; precio: number; precioOferta: number; activo: boolean };
+export type CatalogUpsell = { sku: string; nombre: string; imagen: string | null; precio: number; precioOferta: number; activo: boolean; disponible: boolean };
 export type CatalogProduct = {
   productoId: string; nombre: string; imagen: string | null; disponibleLive: boolean; precioBase: number;
   variantes: CatalogVariant[]; paquetes: { cantidad: number; total: number; etiqueta: string }[]; upsell: CatalogUpsell | null;
@@ -37,7 +37,7 @@ export function parseCatalog(raw: unknown): CatalogProduct[] {
     });
     const u = (p.upsell ?? null) as Record<string, unknown> | null;
     const up = u && SKU_RE.test(str(u.sku, 60)) && str(u.nombre, 120) && money(u.precio) !== null && money(u.precioOferta)
-      ? { sku: str(u.sku, 60), nombre: str(u.nombre, 120), imagen: img(u.imagen), precio: money(u.precio)!, precioOferta: money(u.precioOferta)!, activo: u.activo === true }
+      ? { sku: str(u.sku, 60), nombre: str(u.nombre, 120), imagen: img(u.imagen), precio: money(u.precio)!, precioOferta: money(u.precioOferta)!, activo: u.activo === true, disponible: u.disponible !== false }
       : null;
     out.push({ productoId: str(p.productoId, 60), nombre, imagen: img(p.imagen), disponibleLive: true, precioBase: base, variantes, paquetes, upsell: up });
   }
@@ -75,5 +75,7 @@ export function importProduct(p: CatalogProduct): Imported {
   if (out.length) warnings.push(`Agotado en la tienda: ${out.slice(0, 5).map((v) => [v.talla, v.color].filter(Boolean).join(" · ") || v.sku).join(", ")}${out.length > 5 ? ` y ${out.length - 5} más` : ""}. Si alguien lo pide, la tienda lo rechaza`);
   const tiers: PackTier[] = p.paquetes.map((t) => ({ qty: t.cantidad, totalCop: t.total, label: t.etiqueta }));
   if (p.upsell && !p.upsell.activo) warnings.push("El upsell de este producto está apagado en la tienda");
-  return { name: p.nombre, priceCop: price, options: { sizes, colors, tiers, sizeExtra, skus }, image: p.imagen, upsell: p.upsell?.activo ? p.upsell : null, warnings };
+  else if (p.upsell && !p.upsell.disponible) warnings.push("El upsell de este producto está agotado en la tienda: no se importa (la tienda rechazaría el pedido)");
+  const upsell = p.upsell?.activo && p.upsell.disponible ? p.upsell : null;
+  return { name: p.nombre, priceCop: price, options: { sizes, colors, tiers, sizeExtra, skus }, image: p.imagen, upsell, warnings };
 }

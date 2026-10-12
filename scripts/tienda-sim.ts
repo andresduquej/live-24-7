@@ -1,4 +1,4 @@
-// Simulador de la tienda (Vendure) según integracion-live-v1 + RESPUESTA-TIENDA-v1. Solo pruebas.
+// Simulador de la tienda (Vendure) según integracion-live-v1 + RESPUESTA-TIENDA-v1 (N2 con la forma de RESPUESTA-5 §2). Solo pruebas.
 // Uso:  node --experimental-strip-types scripts/tienda-sim.ts   (puerto 3901, token «tok-sim»)
 // Control de pruebas (sin auth, solo local):
 //   POST /_sim/estado {clave, estado, guia?, transportadora?, rastreo?}  → simula Pancake/Dropi cambiando el pedido
@@ -81,11 +81,11 @@ export function startSim(opts: { port?: number; token?: string } = {}): Promise<
       const tallas = ["S", "M", "L", "XL", "XXL", "XXXL"];
       const camiseta = {
         productoId: "12", nombre: "Camiseta tela fría", imagen: "https://picsum.photos/seed/camiseta/600/600", disponibleLive: true, precioBase: BASE,
-        variantes: tallas.flatMap((t) => colores.map(([c, k]) => ({ sku: `CAM-TF-${t}-${k}`, talla: t, color: c, precio: BASE + (SIZE_EXTRA[t] ?? 0), disponible: !(t === "XXXL" && k === "MAN") }))),
+        variantes: tallas.flatMap((t) => colores.map(([c, k]) => ({ sku: `CAM-TF-${t}-${k}`, nombre: `Camiseta tela fría ${t} ${c}`, talla: t, color: c, precio: BASE + (SIZE_EXTRA[t] ?? 0), disponible: !(t === "XXXL" && k === "MAN") }))),
         paquetes: Object.entries(PACKS).map(([q, total]) => ({ cantidad: Number(q), total, etiqueta: `Pack x${q}` })),
-        upsell: { sku: "COLLAR-CONCHAS", nombre: "Collar de conchas", imagen: "https://picsum.photos/seed/collar/400/400", precio: 25000, precioOferta: UPSELL["COLLAR-CONCHAS"], activo: true },
+        upsell: { sku: "COLLAR-CONCHAS", nombre: "Collar de conchas", imagen: "https://picsum.photos/seed/collar/400/400", precio: 25000, precioOferta: UPSELL["COLLAR-CONCHAS"], disponible: true, activo: true },
       };
-      const gorra = { productoId: "13", nombre: "Gorra bordada", imagen: null, disponibleLive: true, precioBase: 39900, variantes: [{ sku: "GOR-BOR", talla: "", color: "", precio: 39900, disponible: true }], paquetes: [], upsell: null };
+      const gorra = { productoId: "13", nombre: "Gorra bordada", imagen: null, disponibleLive: true, precioBase: 39900, variantes: [{ sku: "GOR-BOR", nombre: "Gorra bordada", talla: "", color: "", precio: 39900, disponible: true }], paquetes: [], upsell: null };
       const list = url.searchParams.get("upsell") === "1" ? [camiseta] : [camiseta, gorra];
       return send(200, list);
     }
