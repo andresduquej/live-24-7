@@ -6,7 +6,7 @@ import { storeCoverageFor, storePolicyFor } from "@/server/storePolicy";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeOrder, validateOrder } from "@/lib/order";
 import { flashExtraCop, legalText, textHash } from "@/lib/experience";
-import { flashActive } from "@/server/flashToken";
+import { flashActive, readVisitor } from "@/server/flashToken";
 import { afterFlash, quote, validateItems, withExtras } from "@/lib/pricing";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { CodeConflictError } from "@/server/supabaseStore";
@@ -51,8 +51,9 @@ export async function POST(req: Request) {
     const { items, error } = validateItems(p.options, q0.qty, body.items);
     if (error) return NextResponse.json({ message: error, errors: { items: error } }, { status: 422 });
     // Oferta con cuenta regresiva vencida (D-60): sin permiso válido del visitante, cada unidad pasa al precio de después.
+    // A15-01: el permiso solo vale con la cookie del visitante que lo pidió.
     const fxMax = flashExtraCop(campaign.experience.flash, p.priceCop);
-    const fx = fxMax > 0 && !flashActive(body.flashToken, campaign.id) ? fxMax : 0;
+    const fx = fxMax > 0 && !flashActive(body.flashToken, campaign.id, readVisitor(req.headers.get("cookie"))) ? fxMax : 0;
     const q = withExtras(afterFlash(q0, fx), p.options, items); // recargos por talla (D-45)
     // Reintento de una solicitud ya registrada (A13-01/02/09): ANTES de las comprobaciones de cambios, para que un
     // reintento legítimo por red no termine en un pedido duplicado. Igual → el pedido guardado; distinto → 409.

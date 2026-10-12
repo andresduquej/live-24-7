@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { lookup, resolveTxt } from "node:dns/promises";
 import { lookup as lookupCb, type LookupAddress } from "node:dns";
 import { request } from "node:https";
+import { isIPv6 } from "node:net";
 import { domainToASCII } from "node:url";
 import type { BrandDomain, Store } from "./types.ts";
 
@@ -84,14 +85,43 @@ export async function dnsVerified(domain: string, token: string, resolve: Resolv
   }
 }
 
+/** Los 8 grupos de 16 bits de una IPv6 (con «::», IPv4 al final o zona «%eth0»), o null si no es válida. */
+export function ipv6Groups(ip: string): number[] | null {
+  const a = ip.toLowerCase().replace(/%.*$/, "");
+  if (!isIPv6(a) || (a.match(/::/g)?.length ?? 0) > 1 || /:::/.test(a)) return null; // validez: el analizador de Node
+  const part = (s: string, v4: boolean) => {
+    if (!s) return [];
+    const out: number[] = [];
+    const items = s.split(":");
+    for (let i = 0; i < items.length; i++) {
+      const x = items[i];
+      if (v4 && i === items.length - 1 && x.includes(".")) {
+        const p = x.split(".");
+        if (p.length !== 4 || !p.every((n) => /^\d{1,3}$/.test(n) && Number(n) <= 255)) return null;
+        out.push(Number(p[0]) * 256 + Number(p[1]), Number(p[2]) * 256 + Number(p[3]));
+      } else if (/^[0-9a-f]{1,4}$/.test(x)) out.push(parseInt(x, 16));
+      else return null;
+    }
+    return out;
+  };
+  const [head, tail] = a.includes("::") ? a.split("::") : [a, null];
+  const h = part(head, tail === null), t = tail === null ? [] : part(tail, true);
+  if (!h || !t) return null;
+  if (tail === null) return h.length === 8 ? h : null;
+  const fill = 8 - h.length - t.length;
+  return fill >= 1 ? [...h, ...Array(fill).fill(0), ...t] : null;
+}
+
 /** ¿Dirección no pública? (privada, bucle, reservada, documentación o túneles hacia IPv4). Solo se permite IPv4
- *  pública e IPv6 de unidifusión global (2000::/3), sin 6to4 ni prefijos de documentación (A15). */
+ *  pública e IPv6 de unidifusión global (2000::/3) sin 6to4 (2002::/16), protocolos IETF (2001::/23: Teredo,
+ *  benchmarking, ORCHID…) ni documentación (2001:db8::/32, 3fff::/20). La IPv6 se normaliza antes (A15-03). */
 export function privateAddress(ip: string): boolean {
   const a = ip.toLowerCase();
   if (a.includes(":")) {
-    const first = parseInt(a.split(":")[0] || "0", 16);
-    if (!(first >= 0x2000 && first <= 0x3fff)) return true; // ::1, ::ffff:, 64:ff9b::, fc00::/7, fe80::/10, fec0::…
-    return a.startsWith("2002:") || a.startsWith("2001:db8:") || a.startsWith("2001:0db8:") || /^2001:0?:/.test(a); // 6to4, docs, Teredo
+    const g = ipv6Groups(a);
+    if (!g) return true;
+    if ((g[0] & 0xe000) !== 0x2000) return true; // ::1, ::ffff:, 64:ff9b::, fc00::/7, fe80::/10, fec0::…
+    return g[0] === 0x2002 || (g[0] === 0x2001 && (g[1] < 0x0200 || g[1] === 0x0db8)) || (g[0] === 0x3fff && g[1] < 0x1000);
   }
   const p = a.split(".").map(Number);
   if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;

@@ -141,6 +141,22 @@ test("supabase: fases, unicidad solo entre verificados y activos servidos", opts
   }
 });
 
+test("A15-03: IPv6 se normaliza antes de comparar (Teredo expandido, protocolos IETF, documentación)", () => {
+  const blocked = [
+    "2001:0000:4136:e378:8000:63bf:3fff:fdd2", // Teredo en forma expandida
+    "2001:00:4136:e378:8000:63bf:3fff:fdd2", "2001:0:0:0:0:0:0:1", "2001::", "2001:0000::1",
+    "2001:2::1", "2001:10::1", "2001:20::1", "2001:1ff:ffff::1", // 2001::/23 (protocolos IETF: benchmarking, ORCHID…)
+    "2001:0DB8::1", "2001:db8:0:0:0:0:0:1", // documentación
+    "3fff::1", "3fff:0fff::1", // documentación (RFC 9637)
+    "2002:0a00:0001::1", // 6to4 hacia 10.0.0.1
+    "0:0:0:0:0:ffff:7f00:1", "::ffff:127.0.0.1", "::ffff:7f00:1", "fe80::1%eth0", "FE80::1",
+    "2001:4860:4860::8888::1", "2001:4860:4860:0:0:0:0:8888:1", "gggg::1", ":::1", "", "1::2::3", "2001:4860:1.2.3.4::1",
+  ];
+  for (const ip of blocked) assert.equal(privateAddress(ip), true, ip);
+  for (const ip of ["2001:4860:4860::8888", "2001:200::1", "2606:4700:4700::1111", "2a00:1450:4001:0830:0000:0000:0000:200e", "3fff:1000::1"])
+    assert.equal(privateAddress(ip), false, ip);
+});
+
 test("A15: la resolución de la conexión rechaza direcciones no públicas (sin hueco entre comprobar y conectar)", async () => {
   const { safeLookup } = await import("../src/server/domains.ts");
   const err = await new Promise<NodeJS.ErrnoException | null>((res) => safeLookup("localhost", {}, (e) => res(e)));
