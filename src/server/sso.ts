@@ -6,6 +6,8 @@
 // La sesión de editor NO se abre al recibir el formulario: queda una sesión PENDIENTE (cookie firmada, 5 min, un solo
 // uso) y el comerciante la confirma en una pantalla de Live que muestra la marca y si hay otra sesión abierta.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { revokeSession, sessionExpiry, sessionHash, sessionRole } from "./auth.ts";
+import type { Store } from "./types.ts";
 
 export const SSO_MAX_SECONDS = 125;
 export const SSO_PENDING_COOKIE = "lv_sso";
@@ -89,3 +91,20 @@ export function ssoPage(status: number, title: string, body: string, opts: { coo
   );
 }
 export const escHtml = esc;
+
+/** A16-01: cierra de verdad la sesión anterior de este navegador ANTES de abrir la del editor: primero en la base (vale
+ *  para todas las instancias; un reintento) y solo entonces en memoria. Si la base no responde, no cambia nada y la
+ *  ruta no abre la sesión nueva (falla cerrado). Sin sesión válida anterior → nada que revocar. */
+export async function revokePrevious(store: Pick<Store, "revokeSessionHash">, prev: string | undefined, secret: string, generation: string): Promise<boolean> {
+  if (!prev || !sessionRole(prev, secret, Date.now(), generation)) return true;
+  for (let i = 0; i < 2; i++) {
+    try {
+      await store.revokeSessionHash(sessionHash(prev), new Date(sessionExpiry(prev)));
+      revokeSession(prev, secret, generation);
+      return true;
+    } catch (err) {
+      console.error("[sso] no se pudo guardar la revocación de la sesión anterior:", (err as Error).message);
+    }
+  }
+  return false;
+}

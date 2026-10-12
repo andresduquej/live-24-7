@@ -196,9 +196,13 @@ export function zonesToCoverage(codes: string[]): string[] {
   return out;
 }
 
-export async function getZones(cfg: TiendaConfig, opts: { fetch?: Fetch; force?: boolean; ttlMs?: number } = {}): Promise<StoreZones | null> {
-  const hit = zonesCache.get(cfg.key);
-  if (hit && !opts.force && Date.now() - hit.at < (opts.ttlMs ?? 600_000)) return hit.z;
+/** A16-02: si la tienda no responde, las últimas zonas conocidas valen como máximo 7 días; después, ninguna. */
+export const ZONES_STALE_MAX_MS = 7 * 86_400_000;
+export async function getZones(cfg: TiendaConfig, opts: { fetch?: Fetch; force?: boolean; ttlMs?: number; now?: number } = {}): Promise<StoreZones | null> {
+  const now = opts.now ?? Date.now();
+  const cached = zonesCache.get(cfg.key);
+  if (cached && !opts.force && now - cached.at < (opts.ttlMs ?? 600_000)) return cached.z;
+  const hit = cached && now - cached.at <= ZONES_STALE_MAX_MS ? cached : undefined;
   try {
     const res = await (opts.fetch ?? fetch)(`${cfg.url}/integracion/live/zonas`, {
       headers: { authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(4000), redirect: "error",
@@ -209,7 +213,7 @@ export async function getZones(cfg: TiendaConfig, opts: { fetch?: Fetch; force?:
     const version = typeof d.version === "string" ? d.version.trim().slice(0, 64) : "";
     if (!list || !version) return hit?.z ?? null;
     const z = { version, excluded: zonesToCoverage(list) };
-    zonesCache.set(cfg.key, { z, at: Date.now() });
+    zonesCache.set(cfg.key, { z, at: now });
     return z;
   } catch {
     return hit?.z ?? null;

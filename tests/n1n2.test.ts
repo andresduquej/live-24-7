@@ -51,3 +51,15 @@ test("N2: la respuesta de la tienda se valida (no se confía a ciegas)", () => {
   assert.equal(bad.variantes.length, 0);
   assert.deepEqual(parseCatalog({ no: "lista" }), []);
 });
+
+test("A16-02: si la tienda no responde, las zonas guardadas valen hasta 7 días; después ya no", async () => {
+  clearZonesCache();
+  const cfg = { url: "http://api:3000", token: "t", key: "a16zonas" };
+  const okF = (async () => new Response(JSON.stringify({ version: "v1", excluidos: ["88"] }), { status: 200 })) as unknown as typeof fetch;
+  const bad = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+  const t0 = Date.now();
+  assert.ok((await getZones(cfg, { fetch: okF, force: true, now: t0 }))?.excluded.length);
+  assert.ok((await getZones(cfg, { fetch: bad, force: true, now: t0 + 6 * 86_400_000 }))?.excluded.length);
+  assert.equal(await getZones(cfg, { fetch: bad, force: true, now: t0 + 7 * 86_400_000 + 1 }), null);
+  clearZonesCache();
+});

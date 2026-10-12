@@ -2,7 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { checkSsoForm, createPending, readPending, ssoSignature, SSO_MAX_SECONDS, SSO_PENDING_SECONDS } from "../src/server/sso.ts";
+import { checkSsoForm, createPending, readPending, revokePrevious, ssoSignature, SSO_MAX_SECONDS, SSO_PENDING_SECONDS } from "../src/server/sso.ts";
+import { createSession, sessionHash, sessionRole } from "../src/server/auth.ts";
+import { createMemoryStore } from "../src/server/memoryStore.ts";
 
 const KEY = "k".repeat(40);
 const env = { TIENDA_SSO_ROPADEMO: KEY };
@@ -61,4 +63,22 @@ test("A15-02: la sesión pendiente es firmada, de un solo uso (jti), vence a los
   assert.equal(readPending(`${other}.${mac}`, S, NOW), null); // otra marca sin firma
   assert.equal(readPending(undefined, S, NOW), null);
   assert.notEqual(createPending(S, { brandId: b, marca: "ropademo", sub: "tienda:7", campana: null }, NOW).jti, jti);
+});
+
+test("A16-01: la sesión anterior se revoca en la base ANTES de abrir la nueva; si la base falla, no cambia nada (falla cerrado)", async () => {
+  const S = "s".repeat(64), g = "g1";
+  const ok = createMemoryStore();
+  const prev = createSession(S, g);
+  assert.equal(await revokePrevious(ok, prev, S, g), true);
+  assert.equal(await ok.isSessionHashRevoked(sessionHash(prev)), true); // en la base (todas las instancias)
+  assert.equal(sessionRole(prev, S, Date.now(), g), null); // y en esta instancia
+  const down = createMemoryStore();
+  let calls = 0;
+  down.revokeSessionHash = async () => { calls++; throw new Error("base caída"); };
+  const prev2 = createSession(S, g);
+  assert.equal(await revokePrevious(down, prev2, S, g), false);
+  assert.equal(calls, 2); // reintenta una vez
+  assert.equal(sessionRole(prev2, S, Date.now(), g), "admin"); // no se tocó: la ruta no abre la sesión nueva
+  assert.equal(await revokePrevious(down, undefined, S, g), true); // sin sesión anterior: nada que revocar
+  assert.equal(await revokePrevious(down, "basura", S, g), true);
 });

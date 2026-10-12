@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Base de datos local para pruebas: Postgres 17 + PostgREST 14.12 (mismas piezas que Supabase).
-# Uso: bash scripts/db-local.sh up | down | reset
+# Uso: bash scripts/db-local.sh up | down | reset | check | wipe --yes
+#   reset = detener y volver a levantar (conserva los datos de la base persistente); wipe --yes = BORRA los datos.
 # Solo local (127.0.0.1). No toca el proyecto de Supabase.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -96,7 +97,7 @@ case "${1:-up}" in
   up) up; check ;;
   check) check ;;
   down) down ;;
-  reset) wipe; up; check ;;
-  wipe) wipe ;;
-  *) echo "Uso: $0 up|down|reset|wipe|check"; exit 1 ;;
+  reset) down; up; check ;; # conserva el volumen (A16-03)
+  wipe) [ "${2:-}" = "--yes" ] || { echo "wipe BORRA los datos de $N y no se puede deshacer. Haz un respaldo (pg_dump) y usa: $0 wipe --yes"; exit 1; }; wipe ;;
+  *) echo "Uso: $0 up|down|reset|check|wipe --yes"; exit 1 ;;
 esac

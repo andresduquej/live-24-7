@@ -2,13 +2,11 @@
 // del operador u otra marca abiertas en este navegador. POST (mismo origen, un solo uso): abre la sesión de editor.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import {
-  adminConfig, createSession, EDITOR_SECONDS, isHttps, revokeSession, sameOrigin, SESSION_COOKIE, sessionExpiry, sessionHash, sessionRole,
-} from "@/server/auth";
+import { adminConfig, createSession, EDITOR_SECONDS, isHttps, sameOrigin, SESSION_COOKIE } from "@/server/auth";
 import { tokenRole } from "@/server/adminGuard";
 import { isMainHost } from "@/server/domains";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
-import { escHtml as esc, readPending, ssoPage, SSO_PENDING_COOKIE, SSO_PENDING_SECONDS, type SsoPending } from "@/server/sso";
+import { escHtml as esc, readPending, revokePrevious, ssoPage, SSO_PENDING_COOKIE, SSO_PENDING_SECONDS, type SsoPending } from "@/server/sso";
 
 export const dynamic = "force-dynamic";
 const EXPIRED = "<p>Este acceso venció o ya se usó. Vuelve a la tienda y pulsa «Configurar en Live» de nuevo.</p>";
@@ -68,16 +66,12 @@ export async function POST(req: Request) {
     if (!(await store.allowSubmit("sso-ok:" + hashIp(clientIp(req)), 30, 10 * 60_000))) return ssoPage(429, "Espera un momento", "<p>Demasiados intentos. Espera unos minutos.</p>");
     const brand = (await store.integratedBrands()).find((b) => b.id === p.brandId && b.storeKey === p.marca);
     if (!brand) return ssoPage(401, "No se pudo entrar", EXPIRED);
+    // La sesión anterior de este navegador (operador u otra marca) se cierra de verdad ANTES de abrir la nueva; si la
+    // base no lo guarda, no se abre nada y el acceso pendiente sigue sirviendo para reintentar (A16-01, falla cerrado).
+    if (!(await revokePrevious(store, jar.get(SESSION_COOKIE)?.value, cfg.secret!, cfg.generation)))
+      return ssoPage(503, "No se pudo entrar", "<p>No pudimos cerrar la sesión anterior de este navegador. Intenta de nuevo en un momento.</p>");
     if (!(await store.useNonce(createHash("sha256").update(`sso-ok:${p.jti}`).digest("hex"), SSO_PENDING_SECONDS + 60)))
       return ssoPage(409, "No se pudo entrar", EXPIRED);
-    // La sesión anterior de este navegador (operador u otra marca) se cierra de verdad, no solo se pisa la cookie.
-    const prev = jar.get(SESSION_COOKIE)?.value;
-    if (prev && sessionRole(prev, cfg.secret, Date.now(), cfg.generation)) {
-      revokeSession(prev, cfg.secret, cfg.generation);
-      await store.revokeSessionHash(sessionHash(prev), new Date(sessionExpiry(prev))).catch((err: Error) =>
-        console.error("[sso] no se pudo guardar la revocación de la sesión anterior:", err.message),
-      );
-    }
     const dest = await destination(p);
     const secure = isHttps(req) || (process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "1");
     const h = new Headers({ location: dest.path, "cache-control": "no-store", "referrer-policy": "no-referrer" });
