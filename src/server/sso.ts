@@ -79,7 +79,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** Página HTML mínima del acceso (sin scripts; el CSP global la protege y no se puede enmarcar). */
 export function ssoPage(status: number, title: string, body: string, opts: { cookies?: string[]; refresh?: string } = {}): Response {
-  const h = new Headers({ "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" });
+  // R6 §2 (tienda): con no-referrer el navegador manda Origin: null en el POST de confirmación; same-origin no filtra nada
+  // a otros sitios y no depende de la cabecera global de next.config.ts.
+  const h = new Headers({ "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "same-origin" });
   for (const c of opts.cookies ?? []) h.append("set-cookie", c);
   const refresh = opts.refresh ? `<meta http-equiv="refresh" content="0;url=${esc(opts.refresh)}">` : "";
   return new Response(

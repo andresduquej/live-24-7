@@ -192,3 +192,106 @@ test("P-29 (memoria): por correo borra los contactos y los mensajes del chat con
   assert.equal((await s.suppressEmail(b2, email)).registros, 1); // la otra marca no se tocó
   await assert.rejects(s.suppressEmail(b1, "no-es-correo"));
 });
+
+test("A17-02: solo un 202 con la forma del contrato cuenta como recibida; cualquier otro 2xx no borra el dato", async () => {
+  const cfg = { url: "http://api:3000", token: "tok", key: "ropademo" };
+  const fake = (status: number, body: unknown) => (async () => new Response(status === 204 ? null : JSON.stringify(body), { status })) as unknown as typeof fetch;
+  const kind = async (status: number, body: unknown = {}) => (await postSuppression(cfg, HMAC, { pedidoLive: "LV-0A1B2C3D" }, fake(status, body))).kind;
+  const full = { ok: true, solicitud: "SUP-9", estado: "pendiente", plazo: "2026-11-02" };
+  assert.equal(await kind(202, full), "ok");
+  assert.equal(await kind(200, full), "temporal");
+  assert.equal(await kind(204), "temporal");
+  assert.equal(await kind(202, {}), "temporal");
+  assert.equal(await kind(202, { ...full, ok: false }), "temporal");
+  assert.equal(await kind(202, { ...full, estado: "ejecutada" }), "temporal");
+  assert.equal(await kind(202, { ...full, solicitud: "" }), "temporal");
+  assert.equal(await kind(202, { ...full, plazo: "pronto" }), "temporal");
+});
+
+test("A17-06: pasadas 72 h, un 409 repetido o un error interno dejan la solicitud «fallida» (no se reintenta sin fin)", async () => {
+  const old = new Date(Date.now() - 73 * 3_600_000).toISOString();
+  const job = { id: randomUUID(), brandId: randomUUID(), storeKey: "a17", pedidoLive: "LV-0A1B2C3D", whatsapp: null, attempts: 9, createdAt: old, retryFrom: null };
+  const env = { TIENDA_URL: "http://api:3000", TIENDA_TOKEN_A17: "tok", TIENDA_HMAC_A17: HMAC };
+  const run = async (f: typeof fetch, failFirstFinish = false) => {
+    const fin: string[] = [];
+    const store = {
+      claimSuppressions: async () => [job],
+      finishSuppression: async (_id: string, _o: string, r: { state: string }) => { fin.push(r.state); if (failFirstFinish && fin.length === 1) throw new Error("base caída"); return true; },
+    };
+    await processSuppressions(store as never, { env, fetch: f, log: () => {} });
+    return fin;
+  };
+  const r409 = (async () => new Response(JSON.stringify({ error: "firma_repetida" }), { status: 409 })) as unknown as typeof fetch;
+  assert.deepEqual(await run(r409), ["fallido"]);
+  const r202 = (async () => new Response(JSON.stringify({ ok: true, solicitud: "SUP-1", estado: "pendiente", plazo: "2026-11-02" }), { status: 202 })) as unknown as typeof fetch;
+  assert.deepEqual(await run(r202, true), ["enviado", "fallido"]);
+});
+
+test("A17-03 (memoria): suprimir un titular borra también sus mensajes del chat (por teléfono y por el correo de sus pedidos)", async () => {
+  const { createMemoryStore } = await import(`../src/server/memoryStore.ts`);
+  const s = createMemoryStore();
+  const slug = "a17-" + randomUUID().slice(0, 8);
+  await s.saveCampaign({
+    ...emptyDraft(), brand: { name: "A17 " + randomUUID().slice(0, 4), whatsapp: "573001234567" },
+    product: { name: "Camiseta", description: "", priceCop: 23000, active: true, options: { sizes: [], colors: [], tiers: [], sizeExtra: {}, skus: {} } },
+    slug, internalName: "A17", videoSrc: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", status: "published", comments: [], experience: defaultExperience(),
+  });
+  const c = (await s.getPublishedCampaign(slug))!;
+  const phone = "31" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0"), email = `a17-${randomUUID().slice(0, 6)}@ejemplo.co`;
+  const { order } = await s.createOrder({
+    requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase(), campaignId: c.id, brandId: c.brandId,
+    priceCop: 23000, producto: "Camiseta", nombres: "Titular", telefono: phone, departamento: "Antioquia", municipio: "Medellín",
+    direccion: "Calle 1", complemento: "", correo: email.toUpperCase(), quantity: 1, items: [], discountCop: 0, extrasCop: 0, totalCop: 23000,
+    consent: { text: "Autorizo el tratamiento de mis datos personales.", version: "0123456789ab", at: new Date().toISOString() },
+  });
+  const msg = (p: string | null, e: string | null) => s.createChatMessage({ campaignId: c.id, brandId: c.brandId, sessionHash: null, viewerName: "Usuario 1", body: "hola", phone: p, email: e, intent: "contacto", atSecond: 1 });
+  await msg(phone, null); await msg(null, email); await msg("3000000001", null);
+  assert.equal(await s.suppressSubject(c.brandId, order.code, null), 3); // pedido + 2 mensajes del titular
+  assert.equal(await s.suppressSubject(c.brandId, null, "3000000001"), 1); // el de otra persona seguía ahí
+});
+
+test("A17-01 (memoria): la supresión firmada exige un solo titular", async () => {
+  const { createMemoryStore } = await import(`../src/server/memoryStore.ts`);
+  const m = createMemoryStore();
+  await assert.rejects(m.suppressSigned("f".repeat(64), 600, randomUUID(), "LV-0A1B2C3D", "3001112233"));
+});
+
+test("A17-01: la supresión firmada que llega de la tienda exige un solo titular; con dos no se toca nada", opts, async () => {
+  const t = await setup();
+  try {
+    const sig = createHmac("sha256", "a17").update(randomUUID()).digest("hex");
+    await assert.rejects(t.s.suppressSigned(sig, 600, t.brandId, t.order.code, "3001112233"));
+    assert.equal(sql(`select nombres from orders where id = '${t.order.id}'`), "Titular Real");
+  } finally {
+    await t.sim.close();
+  }
+});
+
+test("A17-04/05: no se guarda hash del titular; la misma persona no se duplica mientras su dato sigue guardado (la fallida se reabre)", opts, async () => {
+  const t = await setup();
+  try {
+    assert.equal(sql(`select count(*) from information_schema.columns where table_name = 'store_suppressions' and column_name = 'subject_hash'`), "0");
+    const a = await t.s.suppressDirect(t.brandId, null, t.phone);
+    sql(`update store_suppressions set state = 'fallido', last_error = '422 datos' where id = '${a.id}'`);
+    const b = await t.s.suppressDirect(t.brandId, null, t.phone);
+    assert.equal(b.id, a.id);
+    assert.equal(sql(`select state || '|' || coalesce(last_error, '-') || '|' || (retry_from is not null) from store_suppressions where id = '${a.id}'`), "pendiente|-|true");
+    assert.equal(sql(`select count(*) from store_suppressions where brand_id = '${t.brandId}' and whatsapp = '${t.phone}'`), "1");
+  } finally {
+    await t.sim.close();
+  }
+});
+
+test("A17-05 (memoria): la misma persona no se duplica mientras su dato sigue guardado (la fallida se reabre)", async () => {
+  const { createMemoryStore } = await import(`../src/server/memoryStore.ts`);
+  const m = createMemoryStore();
+  const b = randomUUID();
+  m.setBrandStoreKey(b, "a17m");
+  const a = await m.suppressDirect(b, null, "3001112244");
+  const job = (await m.claimSuppressions(10, 120, "w1")).find((j) => j.id === a.id)!;
+  await m.finishSuppression(job.id, "w1", { state: "fallido", attempts: 1, error: "422 datos" });
+  const again = await m.suppressDirect(b, null, "3001112244");
+  assert.equal(again.id, a.id);
+  const rows = (await m.listSuppressions(50)).filter((r) => r.brandId === b);
+  assert.deepEqual(rows.map((r) => r.state), ["pendiente"]);
+});

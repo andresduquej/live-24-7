@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { checkSsoForm, createPending, readPending, revokePrevious, ssoSignature, SSO_MAX_SECONDS, SSO_PENDING_SECONDS } from "../src/server/sso.ts";
+import { checkSsoForm, createPending, readPending, revokePrevious, ssoPage, ssoSignature, SSO_MAX_SECONDS, SSO_PENDING_SECONDS } from "../src/server/sso.ts";
 import { createSession, sessionHash, sessionRole } from "../src/server/auth.ts";
 import { createMemoryStore } from "../src/server/memoryStore.ts";
 
@@ -81,4 +81,8 @@ test("A16-01: la sesión anterior se revoca en la base ANTES de abrir la nueva; 
   assert.equal(sessionRole(prev2, S, Date.now(), g), "admin"); // no se tocó: la ruta no abre la sesión nueva
   assert.equal(await revokePrevious(down, undefined, S, g), true); // sin sesión anterior: nada que revocar
   assert.equal(await revokePrevious(down, "basura", S, g), true);
+});
+
+test("R6 §2: la pantalla de confirmación usa Referrer-Policy same-origin (con no-referrer el POST saldría con Origin: null y daría 403 si faltara la cabecera global)", () => {
+  assert.equal(ssoPage(200, "Confirmar", "<p>x</p>").headers.get("referrer-policy"), "same-origin");
 });

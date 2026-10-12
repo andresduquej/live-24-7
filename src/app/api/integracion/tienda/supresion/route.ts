@@ -21,10 +21,15 @@ export async function POST(req: Request) {
     } catch {
       return NextResponse.json({ error: "datos" }, { status: 422 });
     }
-    const code = typeof body.pedidoLive === "string" && /^LV-[A-Z0-9]{4,16}$/.test(body.pedidoLive) ? body.pedidoLive : null;
-    const wa = typeof body.whatsapp === "string" ? body.whatsapp.replace(/\D/g, "").slice(-10) : "";
-    const phone = /^3\d{9}$/.test(wa) ? wa : null;
-    if (!code && !phone) return NextResponse.json({ error: "datos", detalle: "falta pedidoLive o whatsapp" }, { status: 422 });
+    // A17-01: un solo titular por solicitud (pedidoLive o whatsapp) y con un valor válido; si no, 422 y la firma no se gasta.
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "datos" }, { status: 422 });
+    const hasCode = body.pedidoLive !== undefined && body.pedidoLive !== null;
+    const hasWa = body.whatsapp !== undefined && body.whatsapp !== null;
+    if (hasCode === hasWa) return NextResponse.json({ error: "datos", detalle: "un solo titular: pedidoLive o whatsapp" }, { status: 422 });
+    const code = hasCode && typeof body.pedidoLive === "string" && /^LV-[A-Z0-9]{4,16}$/.test(body.pedidoLive) ? body.pedidoLive : null;
+    const digits = hasWa && typeof body.whatsapp === "string" ? body.whatsapp.replace(/\D/g, "") : "";
+    const phone = /^(57)?3\d{9}$/.test(digits) ? digits.slice(-10) : null;
+    if (!code && !phone) return NextResponse.json({ error: "datos", detalle: "pedidoLive o whatsapp no válido" }, { status: 422 });
     // Firma de un solo uso y supresión en la misma transacción: si la base falla, la firma no queda gastada (A10-11).
     // 409 = esa firma ya se usó: reenviar con fecha y firma nuevas.
     const n = await store.suppressSigned(sigHash(firma!), Math.ceil((2 * SIGNATURE_WINDOW_MS) / 1000), brand.id, code, phone);

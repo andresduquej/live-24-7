@@ -187,7 +187,8 @@ export async function processSuppressions(store: Store, opts: Opts = {}): Promis
           await finish({ state: "enviado", attempts, request: r.solicitud, deadline: r.plazo });
           break;
         case "repetida":
-          await finish({ state: "pendiente", attempts, nextAt: new Date(now() + (attempts <= 3 ? 5_000 : backoffMs(attempts))), error: "409 firma_repetida" });
+          await finish(giveUp() ? { state: "fallido", attempts, error: "409 firma_repetida durante 72 h" } // A17-06
+            : { state: "pendiente", attempts, nextAt: new Date(now() + (attempts <= 3 ? 5_000 : backoffMs(attempts))), error: "409 firma_repetida" });
           break;
         case "auth":
           await finish(giveUp() ? { state: "fallido", attempts, error: "401: la tienda rechazó la firma (revisar TIENDA_HMAC de la marca)" }
@@ -204,7 +205,9 @@ export async function processSuppressions(store: Store, opts: Opts = {}): Promis
       }
     } catch (e) {
       log(`supresión ${row.id.slice(0, 8)}: ${(e as Error).message}`); // sin datos personales
-      await finish({ state: "pendiente", attempts, nextAt: new Date(now() + backoffMs(attempts)), error: "error interno" }).catch(() => {});
+      // A17-06: también aquí se respeta el límite de 72 h (queda «fallida», con el dato, para «Reintentar»).
+      await finish(giveUp() ? { state: "fallido", attempts, error: "error interno durante 72 h" }
+        : { state: "pendiente", attempts, nextAt: new Date(now() + backoffMs(attempts)), error: "error interno" }).catch(() => {});
     }
   }
   return rows.length;

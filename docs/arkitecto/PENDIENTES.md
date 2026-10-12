@@ -45,3 +45,5 @@
 | P-48 | Andrés: si la tienda no responde y Live no conoce sus zonas sin envío, ¿se toma el pedido (recomendado: no se pierde la venta; si la tienda no envía allá, responde 422 y el pedido queda «rechazado por la tienda» con «Avisar al cliente») o se bloquea el formulario hasta que la tienda responda? Hoy: se toma; las zonas conocidas valen hasta 7 días (A16-02). | A-016 | Andrés |
 | P-49 | Mejora: mostrar en el editor, en solo lectura, las zonas que excluye la tienda (A16-04). | A-016 | Arkitecto |
 | P-50 | Andrés: generar el secreto del acceso desde la tienda (`openssl rand -hex 32`) y ponerlo como `TIENDA_SSO_<CLAVE>` en el `.env` de Live y como `LIVE_SSO_SECRETO` en el de la tienda (mismo valor; nunca en el chat). | D-65 | Andrés |
+| P-51 | Andrés: aprobar por escrito la regla propuesta por la tienda: quien sirve una ruta es dueño de su formato y nadie cambia el formato de una ruta publicada sin tu acuerdo («alto al cruce» de RESPUESTA-5 y R6 §1). Recomendado: aprobarla. Live ya la aplica; ver `RESPUESTA-LIVE-4` §1. | RESPUESTA-6 | Andrés |
+| P-52 | Auditoría A-018: D-68 (migraciones 19 y 20), correcciones de A-017 y R6 §2. | A-017 | Arkitecto |

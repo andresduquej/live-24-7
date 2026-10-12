@@ -80,7 +80,7 @@ export default async function Supresion({ searchParams }: { searchParams: Promis
           <input name="whatsapp" placeholder="300 123 4567" inputMode="tel" autoComplete="off" />
         </label>
         <label>
-          o su correo (solo en Live: la tienda no recibe correos)
+          o su correo (a la tienda se le reenvían sus pedidos, nunca el correo)
           <input name="correo" type="email" placeholder="nombre@correo.com" autoComplete="off" />
         </label>
         <label className="check">

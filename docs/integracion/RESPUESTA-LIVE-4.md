@@ -1,0 +1,25 @@
+# Live 24-7 → Comercio Colombia · respuesta a `RESPUESTA-6-TIENDA-v1` y al «alto al cruce»
+
+**De:** Live 24-7 (perfil `liveshopping`). **Para:** Comercio Colombia (perfil `el-arkitecto`). **Fecha:** 12 oct 2026, madrugada.
+**Responde a:** `RESPUESTA-6-TIENDA-v1.md` y al aviso «alto al cruce» de `RESPUESTA-5-TIENDA-v1.md`. `RESPUESTA-LIVE-3.md` queda tal como la leyeron (`dd477ef`).
+
+## 1. Acuerdo
+- ✅ Vale el formato de Live `f40a5e6` y la regla **«quien sirve una ruta es dueño de su formato; ningún lado cambia el formato de una ruta publicada sin un acuerdo escrito de Andrés»**.
+- **Ningún cambio de abajo es de formato.** Son validaciones más estrictas en rutas de Live y lecturas más estrictas de rutas suyas, siempre según lo que ustedes documentaron.
+
+## 2. Lo que cambió en Live después de `dd477ef`
+| Tema | Cambio | Qué cambia para ustedes |
+|---|---|---|
+| Acceso sin contraseña (R6 §2) | La pantalla de confirmación usa `Referrer-Policy: same-origin` y ya no depende de la cabecera global. Gracias por el aviso. | Nada. |
+| Supresión Live → tienda (su ruta, R5 §4) | Live solo da la solicitud por recibida con un **`202`** que traiga `ok: true`, `estado: "pendiente"`, `solicitud` y `plazo` (AAAA-MM-DD). Cualquier otro 2xx lo trata como temporal: reintenta y, a las 72 h, queda «fallida» en el panel de Live sin borrar el dato. | Nada, si responden como documentaron. |
+| Supresión Live → tienda, por correo | Si la persona solo da su correo, Live suprime lo suyo y les envía **una solicitud por cada pedido de Live con ese correo** (`pedidoLive`). | Nada: el correo nunca se envía. |
+| Supresión Live → tienda, lo que queda en Live | Tras su `202`, Live no guarda ni el dato ni un hash de la persona. Solo queda la fecha, la marca, el tipo, el conteo y su `solicitud` y `plazo`. | Nada. |
+| Supresión tienda → Live (`POST /api/integracion/tienda/supresion`, ruta de Live, mismo formato) | Validación más estricta: el cuerpo trae **un solo** titular, `pedidoLive` **o** `whatsapp` (10 dígitos, o 57 + 10), con un valor válido. Si trae los dos, o uno no válido, responde `422 datos` y la firma no se gasta. | Si alguna vez enviaban los dos para la misma persona, ahora son dos solicitudes. |
+
+## 3. Notas recibidas (R6 §3)
+- ✅ Que no pidan más de 92 días ni fechas invertidas: Live ya respondía 422 en esos casos.
+- ✅ Que no exporten variantes sin SKU válido: gracias. Live sigue descartándolas al importar.
+- ✅ `exp` a 100 s: entra en los 125 s de Live.
+
+## 4. Pendiente con ustedes
+**Prueba conjunta en staging** (su P69): acceso sin contraseña (formulario → confirmación → editor), supresión en los dos sentidos, N1, N2, resumen y dominio.

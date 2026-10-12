@@ -264,12 +264,13 @@ export async function postSuppression(cfg: TiendaConfig, hmac: string, body: Sup
       body: raw, signal: AbortSignal.timeout(timeoutMs), redirect: "error",
     });
     const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-    if (r.status >= 200 && r.status < 300)
-      return {
-        kind: "ok",
-        solicitud: typeof d.solicitud === "string" || typeof d.solicitud === "number" ? String(d.solicitud).slice(0, 80) : null,
-        plazo: typeof d.plazo === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.plazo) ? d.plazo : null,
-      };
+    // A17-02: solo un 202 con la forma del contrato (R5 §4) cuenta como recibida y permite borrar el dato del titular.
+    if (r.status === 202) {
+      const solicitud = typeof d.solicitud === "string" || typeof d.solicitud === "number" ? String(d.solicitud).trim().slice(0, 80) : "";
+      const plazo = typeof d.plazo === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.plazo) && !Number.isNaN(Date.parse(d.plazo)) ? d.plazo : null;
+      if (d.ok === true && d.estado === "pendiente" && solicitud && plazo) return { kind: "ok", solicitud, plazo };
+    }
+    if (r.status >= 200 && r.status < 300) return { kind: "temporal", why: `respuesta ${r.status} sin la forma acordada: no se da por recibida` };
     if (r.status === 409) return { kind: "repetida" };
     if (r.status === 401) return { kind: "auth" };
     if (r.status === 413 || r.status === 422) return { kind: "definitivo", status: r.status, error: typeof d.error === "string" ? d.error.slice(0, 60) : "datos" };

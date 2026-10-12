@@ -1,5 +1,5 @@
 // Implementación en memoria: desarrollo local sin Supabase y pruebas.
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { getCampaign } from "../lib/campaigns.ts";
 import { normalizeExperience } from "../lib/experience.ts";
 import { emptyOptions, normalizeOptions } from "../lib/pricing.ts";
@@ -59,7 +59,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   type Out = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string; nextAt: number; lockedUntil?: number; done?: boolean; owner?: string; retryFrom?: string };
   const outbox = new Map<string, Out>();
   const brandKeys = new Map<string, string>();
-  const suppressions: (SuppressionRow & { hash: string; nextAt: number; lockedUntil: number; lockedBy: string | null; retryFrom: string | null })[] = [];
+  const suppressions: (SuppressionRow & { nextAt: number; lockedUntil: number; lockedBy: string | null; retryFrom: string | null })[] = [];
   const nonces = new Set<string>();
   type ChatM = import("./types.ts").NewChatMessage & { id: string; createdAt: string; leadId: string | null };
   const chat: ChatM[] = [];
@@ -301,6 +301,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       return true;
     },
     async suppressSigned(sigHash, ttl, brandId, orderCode, phone) {
+      if ((orderCode === null) === (phone === null)) throw new InvalidDataError("un titular: pedido o whatsapp"); // A17-01
       if (!(await this.useNonce(sigHash, ttl))) return null;
       return this.suppressSubject(brandId, orderCode, phone);
     },
@@ -308,9 +309,11 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       let v = phone ? phone.replace(/\D/g, "").slice(-10) : null;
       if (!v && orderCode) v = orders.find((o) => o.brandId === brandId && o.code === orderCode)?.telefono.slice(-10) ?? null;
       let n = 0;
+      const emails = new Set<string>();
       for (const o of orders) {
         if (o.brandId !== brandId || (o as { suppressed?: boolean }).suppressed) continue;
         if ((orderCode && o.code === orderCode) || (v && o.telefono.slice(-10) === v)) {
+          if (o.correo) emails.add(o.correo.toLowerCase());
           Object.assign(o, { nombres: "[suprimido]", telefono: "3000000000", direccion: "[suprimido]", complemento: "", correo: "", suppressed: true,
             suppressedAt: new Date().toISOString(), storeGuide: null, storeTrackingUrl: null,
             ...(o.storeState === "pendiente_envio" || o.storeState === "config" ? { storeState: "por_revisar" as const, storeError: "Datos suprimidos antes de enviar" } : {}) });
@@ -320,6 +323,12 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
         }
       }
       if (v) for (let i = leads.length - 1; i >= 0; i--) if (leads[i].brandId === brandId && (leads[i].whatsapp ?? "").replace(/\D/g, "").slice(-10) === v) { leads.splice(i, 1); n++; }
+      // A17-03: como la base, también el chat (por teléfono y por el correo de sus pedidos) y los contactos con esos correos.
+      for (let i = chat.length - 1; i >= 0; i--) {
+        const m = chat[i];
+        if (m.brandId === brandId && ((v && (m.phone ?? "").replace(/\D/g, "").slice(-10) === v) || (m.email && emails.has(m.email.toLowerCase())))) { chat.splice(i, 1); n++; }
+      }
+      if (emails.size) for (let i = leads.length - 1; i >= 0; i--) if (leads[i].brandId === brandId && leads[i].email && emails.has(leads[i].email!.toLowerCase())) { leads.splice(i, 1); n++; }
       return n;
     },
     // Supresión directa y su reenvío (T3): misma semántica que la base (migración 18).
@@ -329,19 +338,24 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       const v = phone === null ? null : phone.replace(/\D/g, "").slice(-10);
       if (v !== null && !/^3\d{9}$/.test(v)) throw new InvalidDataError("whatsapp no válido");
       const kind = orderCode ? ("pedido" as const) : ("whatsapp" as const);
-      const hash = createHash("sha256").update(`${kind}:${orderCode ?? v}`).digest("hex");
+      const subject = (orderCode ?? v)!;
       const n = await this.suppressSubject(brandId, orderCode, v);
       const integrated = brandKeys.has(brandId);
       const brand = drafts.find((d) => d.brand.id === brandId)?.brand.name ?? "";
       if (integrated) {
-        const prev = suppressions.find((s) => s.brandId === brandId && s.hash === hash && s.state === "pendiente");
-        if (prev) return (prev.localRecords += n), { id: prev.id, registros: n, reenvio: true };
+        // A17-05: la misma persona con el dato aún guardado (pendiente o fallida): se suma y la fallida se reabre.
+        const prev = suppressions.find((s) => s.brandId === brandId && s.kind === kind && s.subject === subject && (s.state === "pendiente" || s.state === "fallido"));
+        if (prev) {
+          prev.localRecords += n;
+          if (prev.state === "fallido") Object.assign(prev, { state: "pendiente", nextAt: Date.now(), retryFrom: new Date().toISOString(), lastError: null });
+          return { id: prev.id, registros: n, reenvio: true };
+        }
       }
       const id = randomUUID();
       suppressions.unshift({
-        id, brandId, brand, kind, subject: integrated ? (orderCode ?? v) : null, localRecords: n, state: integrated ? "pendiente" : "local",
+        id, brandId, brand, kind, subject: integrated ? subject : null, localRecords: n, state: integrated ? "pendiente" : "local",
         attempts: 0, lastError: null, storeRequest: null, storeDeadline: null, createdAt: new Date().toISOString(), sentAt: null,
-        hash, nextAt: Date.now(), lockedUntil: 0, lockedBy: null, retryFrom: null,
+        nextAt: Date.now(), lockedUntil: 0, lockedBy: null, retryFrom: null,
       });
       return { id, registros: n, reenvio: integrated };
     },
@@ -357,7 +371,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       suppressions.unshift({
         id, brandId, brand: drafts.find((d) => d.brand.id === brandId)?.brand.name ?? "", kind: "correo", subject: null, localRecords: n, state: "local",
         attempts: 0, lastError: null, storeRequest: null, storeDeadline: null, createdAt: new Date().toISOString(), sentAt: null,
-        hash: createHash("sha256").update(`correo:${e}`).digest("hex"), nextAt: 0, lockedUntil: 0, lockedBy: null, retryFrom: null,
+        nextAt: 0, lockedUntil: 0, lockedBy: null, retryFrom: null, // A17-04: sin hash del titular
       });
       return { id, registros: n, pedidos: codes.length };
     },
@@ -384,12 +398,12 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     },
     async retrySuppression(id) {
       const s = suppressions.find((x) => x.id === id && x.state === "fallido");
-      if (!s || suppressions.some((x) => x.brandId === s.brandId && x.hash === s.hash && x.state === "pendiente")) return false;
+      if (!s || suppressions.some((x) => x !== s && x.brandId === s.brandId && x.kind === s.kind && x.subject === s.subject && x.state === "pendiente")) return false;
       Object.assign(s, { state: "pendiente", nextAt: Date.now(), retryFrom: new Date().toISOString(), lastError: null, lockedUntil: 0, lockedBy: null });
       return true;
     },
     async listSuppressions(limit) {
-      return suppressions.slice(0, Math.max(1, Math.min(200, limit))).map(({ hash: _h, nextAt: _n, lockedUntil: _l, lockedBy: _b, retryFrom: _r, ...row }) => row);
+      return suppressions.slice(0, Math.max(1, Math.min(200, limit))).map(({ nextAt: _n, lockedUntil: _l, lockedBy: _b, retryFrom: _r, ...row }) => row);
     },
     /** Solo pruebas: marcar una marca como integrada. */
     setBrandStoreKey(brandId: string, key: string | null) {
