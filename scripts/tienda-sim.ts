@@ -2,12 +2,18 @@
 // Uso:  node --experimental-strip-types scripts/tienda-sim.ts   (puerto 3901, token «tok-sim»)
 // Control de pruebas (sin auth, solo local):
 //   POST /_sim/estado {clave, estado, guia?, transportadora?, rastreo?}  → simula Pancake/Dropi cambiando el pedido
-//   POST /_sim/modo   {caida?: boolean, politica?: "v1"|"v2", zonas?: string[]}            → tienda caída / política nueva
+//   POST /_sim/modo   {caida?: boolean, politica?: "v1"|"v2", zonas?: string[], supresion?: número}  → tienda caída / política nueva /
+//                     respuesta forzada de la supresión (0 = normal)
+// Supresión Live → tienda (RESPUESTA-5 §4): POST /integracion/live/supresion firmado con HMAC (opción `hmac` o SIM_HMAC).
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export type SimOrder = { codigo: string; estado: string; totalCOP: number; guia: string | null; transportadora: string | null; rastreo: string | null; body: Record<string, unknown> };
-export type Sim = { server: Server; url: string; orders: Map<string, { hash: string; order: SimOrder }>; calls: number; close(): Promise<void> };
+export type Sim = {
+  server: Server; url: string; orders: Map<string, { hash: string; order: SimOrder }>; calls: number; close(): Promise<void>;
+  /** Supresiones recibidas desde Live (solo las aceptadas con 202). */
+  suppressions: { body: Record<string, unknown>; at: string }[];
+};
 
 const BASE = 23000;
 const SIZE_EXTRA: Record<string, number> = { XXL: 5000, XXXL: 8000 };
@@ -39,13 +45,16 @@ function canon(v: unknown): unknown {
   return v;
 }
 
-export function startSim(opts: { port?: number; token?: string } = {}): Promise<Sim> {
+export function startSim(opts: { port?: number; token?: string; hmac?: string } = {}): Promise<Sim> {
   const token = opts.token ?? "tok-sim";
+  const hmac = opts.hmac ?? process.env.SIM_HMAC ?? "";
+  const seenSignatures = new Set<string>();
+  let forcedSuppression = 0;
   const orders = new Map<string, { hash: string; order: SimOrder }>();
   let down = false, policy = "v1", prevPolicy = "v1", seq = 1000;
   let zones: string[] = ["88"]; // San Andrés sin envío (como en la prueba de la tienda)
   const hits: number[] = [];
-  const sim = { orders, calls: 0 } as Sim;
+  const sim = { orders, calls: 0, suppressions: [] } as unknown as Sim;
 
   const server = createServer(async (req, res) => {
     const send = (code: number, body: unknown) => {
@@ -66,6 +75,7 @@ export function startSim(opts: { port?: number; token?: string } = {}): Promise<
       if (typeof b.caida === "boolean") down = b.caida;
       if (b.politica && POLICIES[b.politica]) [prevPolicy, policy] = [policy, b.politica];
       if (Array.isArray(b.zonas)) zones = b.zonas;
+      if (typeof b.supresion === "number") forcedSuppression = b.supresion;
       return send(200, { down, policy });
     }
     sim.calls++;
@@ -75,6 +85,31 @@ export function startSim(opts: { port?: number; token?: string } = {}): Promise<
     while (hits.length && now - hits[0] > 60_000) hits.shift();
     if (hits.push(now) > 60) return send(429, { error: "limite" });
 
+    if (url.pathname === "/integracion/live/supresion" && req.method === "POST") {
+      // Mismo esquema que la supresión tienda→Live: X-Fecha ±5 min, X-Firma = HMAC hex de «<X-Fecha>.<cuerpo>», un solo uso.
+      const fecha = String(req.headers["x-fecha"] ?? "");
+      const firma = String(req.headers["x-firma"] ?? "").toLowerCase();
+      const t = /^\d{9,11}$/.test(fecha) ? Number(fecha) * 1000 : Date.parse(fecha);
+      const want = hmac ? createHmac("sha256", hmac).update(`${fecha}.${raw}`).digest() : null;
+      if (!want || !Number.isFinite(t) || Math.abs(Date.now() - t) > 5 * 60_000 || !/^[0-9a-f]{64}$/.test(firma) || !timingSafeEqual(want, Buffer.from(firma, "hex")))
+        return send(401, { error: "firma_invalida" });
+      if (seenSignatures.has(firma)) return send(409, { error: "firma_repetida" });
+      seenSignatures.add(firma);
+      if (Buffer.byteLength(raw) > 2048) return send(413, { error: "demasiado_grande" });
+      let b: Record<string, unknown>;
+      try {
+        b = JSON.parse(raw);
+      } catch {
+        return send(422, { error: "datos" });
+      }
+      const keys = Object.keys(b ?? {});
+      const valid = keys.length === 1 && ((keys[0] === "pedidoLive" && /^LV-[0-9A-F]{8}$/.test(String(b.pedidoLive))) || (keys[0] === "whatsapp" && /^3\d{9}$/.test(String(b.whatsapp))));
+      if (!valid) return send(422, { error: "datos" });
+      if (forcedSuppression) return send(forcedSuppression, { error: forcedSuppression === 422 ? "datos" : "temporal" });
+      sim.suppressions.push({ body: b, at: new Date().toISOString() });
+      const plazo = new Date(Date.now() + 21 * 86_400_000).toISOString().slice(0, 10); // ~15 días hábiles
+      return send(202, { ok: true, solicitud: `SUP-${sim.suppressions.length}`, estado: "pendiente", plazo });
+    }
     if (url.pathname === "/integracion/live/politica" && req.method === "GET") return send(200, { texto: POLICIES[policy], version: policy });
     if (url.pathname === "/integracion/live/productos" && req.method === "GET") {
       const colores: [string, string][] = [["Negro", "NEG"], ["Blanco", "BLA"], ["Mandarina", "MAN"]];

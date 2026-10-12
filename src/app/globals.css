@@ -67,6 +67,7 @@ a{color:inherit}
 .editor legend{font-weight:700;padding:0 6px}
 .editor textarea{font-size:15px;padding:10px;border:1px solid #ccc;border-radius:10px;font-family:inherit;background:#fff;color:#111}
 .editor .check{flex-direction:row;align-items:center;gap:8px}
+.form label.check{flex-direction:row;align-items:center;gap:8px}
 .editor .hint{font-size:13px;color:#666;margin:0}
 .editor .actions{display:flex;gap:16px;align-items:center}
 .ok{color:#0a7a32;font-size:14px}

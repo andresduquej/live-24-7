@@ -19,6 +19,15 @@ export const EVENT_TYPES = ["view", "play", "ended", "replay", "store_click", "f
 /** Embudo por campaña: sesiones únicas por paso; minutos vistos; pedidos según la tabla de pedidos. */
 export type BrandLive = { slug: string; nombre: string; estado: string; visitas: number; pedidos: number; ventasCop: number; upsellPct: number; creado: string };
 /** Resumen v2 para la tienda (RESPUESTA-4 §3): sin dinero; visitas reales y pedidos que se quedaron en Live. */
+/** Supresión pedida directamente a Live (T3): historial del panel. `subject` solo mientras falta reenviarla. */
+export type SuppressionState = "local" | "pendiente" | "enviado" | "fallido";
+export type SuppressionRow = {
+  id: string; brandId: string; brand: string; kind: "pedido" | "whatsapp"; subject: string | null; localRecords: number;
+  state: SuppressionState; attempts: number; lastError: string | null; storeRequest: string | null; storeDeadline: string | null;
+  createdAt: string; sentAt: string | null;
+};
+export type SuppressionJob = { id: string; brandId: string; storeKey: string | null; pedidoLive: string | null; whatsapp: string | null; attempts: number; createdAt: string; retryFrom: string | null };
+export type SuppressionFinish = { state: "pendiente" | "enviado" | "fallido"; attempts: number; nextAt?: Date; error?: string | null; request?: string | null; deadline?: string | null };
 export type BrandLiveV2 = { campanaId: string; slug: string; nombre: string; estado: string; visitas: number; porRevisar: number; rechazadosTienda: number; sinEnviar: number; actualizado: string };
 
 export type CampaignMetrics = {
@@ -203,6 +212,15 @@ export interface Store {
   suppressSubject(brandId: string, orderCode: string | null, phone: string | null): Promise<number>;
   /** Firma de un solo uso + supresión en una transacción; null = firma repetida (A10-11). */
   suppressSigned(sigHash: string, ttlSeconds: number, brandId: string, orderCode: string | null, phone: string | null): Promise<number | null>;
+  /** Supresión pedida directamente a Live (T3): suprime lo de Live y, si la marca está integrada, deja el reenvío a la
+   *  tienda en la misma transacción. Un solo titular: pedido (LV-…) o WhatsApp. Repetida y pendiente → la misma. */
+  suppressDirect(brandId: string, orderCode: string | null, phone: string | null): Promise<{ id: string; registros: number; reenvio: boolean }>;
+  /** Reenvíos vencidos, con arriendo (solo quien los toma los cierra). */
+  claimSuppressions(limit: number, leaseSeconds: number, owner: string): Promise<SuppressionJob[]>;
+  finishSuppression(id: string, owner: string, r: SuppressionFinish): Promise<boolean>;
+  /** «Reintentar» de un reenvío fallido. */
+  retrySuppression(id: string): Promise<boolean>;
+  listSuppressions(limit: number): Promise<SuppressionRow[]>;
   // Chat y seguimiento (D-52)
   createChatMessage(m: NewChatMessage): Promise<string>;
   getChatMessage(id: string): Promise<(NewChatMessage & { id: string }) | null>;

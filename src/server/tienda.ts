@@ -6,6 +6,7 @@ import { parseCatalog, type CatalogProduct } from "../lib/catalog.ts";
 import daneCodes from "../data/dane.json" with { type: "json" };
 import { skuFor, type ProductOptions } from "../lib/pricing.ts";
 import type { IntegrationContext } from "./types.ts";
+import { sign as signBody } from "./tiendaSignature.ts";
 
 type Fetch = typeof fetch;
 const DANE = daneCodes as Record<string, string>;
@@ -232,3 +233,44 @@ export async function getCatalog(cfg: TiendaConfig, opts: { fetch?: Fetch; upsel
 
 /** Huella del cuerpo (diagnóstico; la tienda compara con su propio hash). */
 export const bodyHash = (b: unknown) => createHash("sha256").update(JSON.stringify(b)).digest("hex");
+
+// ── Supresión Live → tienda (T3, RESPUESTA-5 §4) ─────────────────────────────────────────────
+// POST <TIENDA_URL>/integracion/live/supresion con el esquema de la supresión tienda→Live: X-Fecha (ISO-8601) y
+// X-Firma = HMAC-SHA256 hex de «<X-Fecha>.<cuerpo exacto>» con TIENDA_HMAC_<CLAVE>; también el token de la marca.
+// 202 = recibida (la tienda la ejecuta a mano dentro del plazo legal). 409 = firma repetida → otra fecha y firma.
+export type SuppressionBody = { pedidoLive: string } | { whatsapp: string };
+export type SuppressionResult =
+  | { kind: "ok"; solicitud: string | null; plazo: string | null } | { kind: "repetida" } | { kind: "auth" }
+  | { kind: "definitivo"; status: number; error: string } | { kind: "temporal"; why: string };
+
+/** Secreto HMAC de la marca (mínimo 16 caracteres, como al recibir) o null. */
+export function tiendaHmac(storeKey: string | null | undefined, env: Record<string, string | undefined> = process.env): string | null {
+  if (!storeKey || !/^[a-z0-9_]{2,30}$/.test(storeKey)) return null;
+  const s = env[`TIENDA_HMAC_${storeKey.toUpperCase()}`];
+  return s && s.length >= 16 ? s : null;
+}
+
+export async function postSuppression(cfg: TiendaConfig, hmac: string, body: SuppressionBody, f: Fetch = fetch, timeoutMs = 8000): Promise<SuppressionResult> {
+  const raw = JSON.stringify(body);
+  const fecha = new Date().toISOString();
+  try {
+    const r = await f(`${cfg.url}/integracion/live/supresion`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${cfg.token}`, "content-type": "application/json", "x-fecha": fecha, "x-firma": signBody(hmac, fecha, raw) },
+      body: raw, signal: AbortSignal.timeout(timeoutMs), redirect: "error",
+    });
+    const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+    if (r.status >= 200 && r.status < 300)
+      return {
+        kind: "ok",
+        solicitud: typeof d.solicitud === "string" || typeof d.solicitud === "number" ? String(d.solicitud).slice(0, 80) : null,
+        plazo: typeof d.plazo === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.plazo) ? d.plazo : null,
+      };
+    if (r.status === 409) return { kind: "repetida" };
+    if (r.status === 401) return { kind: "auth" };
+    if (r.status === 413 || r.status === 422) return { kind: "definitivo", status: r.status, error: typeof d.error === "string" ? d.error.slice(0, 60) : "datos" };
+    return { kind: "temporal", why: `HTTP ${r.status}` };
+  } catch (e) {
+    return { kind: "temporal", why: (e as Error).name === "TimeoutError" ? "la tienda no respondió a tiempo" : "sin conexión con la tienda" };
+  }
+}

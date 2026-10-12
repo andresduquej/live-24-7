@@ -18,6 +18,7 @@ import type {
   StoreFields,
   OutboxRow,
   ChatIntent,
+  SuppressionState,
 } from "./types.ts";
 
 type Fetch = typeof fetch;
@@ -417,6 +418,52 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       });
       const v = await json<number | null>(res, "supresión");
       return v === null ? null : Number(v);
+    },
+    async suppressDirect(brandId, orderCode, phone) {
+      if (!isId(brandId)) throw new InvalidDataError("marca");
+      const res = await call("rpc/suppress_direct", { method: "POST", body: JSON.stringify({ p_brand: brandId, p_order_code: orderCode, p_phone: phone }) });
+      if (!res.ok && /^22/.test(String(((await res.clone().json().catch(() => ({}))) as Row).code ?? ""))) throw new InvalidDataError("titular no válido");
+      const r = await json<{ id: string; registros: number; reenvio: boolean }>(res, "supresión");
+      return { id: String(r.id), registros: Number(r.registros), reenvio: r.reenvio === true };
+    },
+    async claimSuppressions(limit, leaseSeconds, owner) {
+      const rows = await json<Row[]>(
+        await call("rpc/suppression_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds, p_owner: owner }) }),
+        "reenvío de supresiones",
+      );
+      return rows.map((r) => ({
+        id: String(r.id), brandId: String(r.brand_id), storeKey: r.store_key ? String(r.store_key) : null,
+        pedidoLive: r.pedido_live ? String(r.pedido_live) : null, whatsapp: r.whatsapp ? String(r.whatsapp) : null,
+        attempts: Number(r.attempts), createdAt: String(r.created_at), retryFrom: r.retry_from ? String(r.retry_from) : null,
+      }));
+    },
+    async finishSuppression(id, owner, f) {
+      const res = await call("rpc/suppression_finish", {
+        method: "POST",
+        body: JSON.stringify({
+          p_id: id, p_owner: owner, p_state: f.state, p_attempts: f.attempts, p_next_at: f.nextAt?.toISOString() ?? null,
+          p_error: f.error ?? null, p_request: f.request ?? null, p_deadline: f.deadline ?? null,
+        }),
+      });
+      return (await json<boolean>(res, "reenvío de supresiones")) === true;
+    },
+    async retrySuppression(id) {
+      if (!isId(id)) return false;
+      return (await json<boolean>(await call("rpc/suppression_retry", { method: "POST", body: JSON.stringify({ p_id: id }) }), "reintento")) === true;
+    },
+    async listSuppressions(limit) {
+      const n = Math.max(1, Math.min(200, Math.floor(limit)));
+      const rows = await json<Row[]>(
+        await call(`store_suppressions?select=id,brand_id,kind,pedido_live,whatsapp,local_records,state,attempts,last_error,store_request,store_deadline,created_at,sent_at,brands(name)&order=created_at.desc&limit=${n}`),
+        "supresiones",
+      );
+      return rows.map((r) => ({
+        id: String(r.id), brandId: String(r.brand_id), brand: String((r.brands as Row | null)?.name ?? ""), kind: r.kind === "pedido" ? "pedido" as const : "whatsapp" as const,
+        subject: r.pedido_live ? String(r.pedido_live) : r.whatsapp ? String(r.whatsapp) : null, localRecords: Number(r.local_records),
+        state: String(r.state) as SuppressionState, attempts: Number(r.attempts), lastError: r.last_error ? String(r.last_error) : null,
+        storeRequest: r.store_request ? String(r.store_request) : null, storeDeadline: r.store_deadline ? String(r.store_deadline) : null,
+        createdAt: String(r.created_at), sentAt: r.sent_at ? String(r.sent_at) : null,
+      }));
     },
     async useNonce(sigHash, ttlSeconds) {
       const res = await call("rpc/nonce_use", { method: "POST", body: JSON.stringify({ p_hash: sigHash, p_ttl_seconds: ttlSeconds }) });

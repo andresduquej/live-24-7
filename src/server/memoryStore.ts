@@ -1,11 +1,11 @@
 // Implementación en memoria: desarrollo local sin Supabase y pruebas.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getCampaign } from "../lib/campaigns.ts";
 import { normalizeExperience } from "../lib/experience.ts";
 import { emptyOptions, normalizeOptions } from "../lib/pricing.ts";
 import type { CampaignDraft, CampaignSummary } from "../lib/campaignDraft.ts";
-import { SlugTakenError } from "./types.ts";
-import type { BrandDomain, CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredLead, StoredOrder } from "./types.ts";
+import { InvalidDataError, SlugTakenError } from "./types.ts";
+import type { BrandDomain, CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredLead, StoredOrder, SuppressionRow } from "./types.ts";
 
 function seed(): CampaignDraft[] {
   const c = getCampaign("demo-bebes");
@@ -59,6 +59,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   type Out = { orderId: string; brandId: string; body: Record<string, unknown> | null; attempts: number; createdAt: string; nextAt: number; lockedUntil?: number; done?: boolean; owner?: string; retryFrom?: string };
   const outbox = new Map<string, Out>();
   const brandKeys = new Map<string, string>();
+  const suppressions: (SuppressionRow & { hash: string; nextAt: number; lockedUntil: number; lockedBy: string | null; retryFrom: string | null })[] = [];
   const nonces = new Set<string>();
   type ChatM = import("./types.ts").NewChatMessage & { id: string; createdAt: string; leadId: string | null };
   const chat: ChatM[] = [];
@@ -320,6 +321,59 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       }
       if (v) for (let i = leads.length - 1; i >= 0; i--) if (leads[i].brandId === brandId && (leads[i].whatsapp ?? "").replace(/\D/g, "").slice(-10) === v) { leads.splice(i, 1); n++; }
       return n;
+    },
+    // Supresión directa y su reenvío (T3): misma semántica que la base (migración 18).
+    async suppressDirect(brandId, orderCode, phone) {
+      if ((orderCode === null) === (phone === null)) throw new InvalidDataError("un titular: pedido o whatsapp");
+      if (orderCode !== null && !/^LV-[0-9A-F]{8}$/.test(orderCode)) throw new InvalidDataError("pedido no válido");
+      const v = phone === null ? null : phone.replace(/\D/g, "").slice(-10);
+      if (v !== null && !/^3\d{9}$/.test(v)) throw new InvalidDataError("whatsapp no válido");
+      const kind = orderCode ? ("pedido" as const) : ("whatsapp" as const);
+      const hash = createHash("sha256").update(`${kind}:${orderCode ?? v}`).digest("hex");
+      const n = await this.suppressSubject(brandId, orderCode, v);
+      const integrated = brandKeys.has(brandId);
+      const brand = drafts.find((d) => d.brand.id === brandId)?.brand.name ?? "";
+      if (integrated) {
+        const prev = suppressions.find((s) => s.brandId === brandId && s.hash === hash && s.state === "pendiente");
+        if (prev) return (prev.localRecords += n), { id: prev.id, registros: n, reenvio: true };
+      }
+      const id = randomUUID();
+      suppressions.unshift({
+        id, brandId, brand, kind, subject: integrated ? (orderCode ?? v) : null, localRecords: n, state: integrated ? "pendiente" : "local",
+        attempts: 0, lastError: null, storeRequest: null, storeDeadline: null, createdAt: new Date().toISOString(), sentAt: null,
+        hash, nextAt: Date.now(), lockedUntil: 0, lockedBy: null, retryFrom: null,
+      });
+      return { id, registros: n, reenvio: integrated };
+    },
+    async claimSuppressions(limit, leaseSeconds, owner) {
+      const now = Date.now();
+      return suppressions
+        .filter((s) => s.state === "pendiente" && s.nextAt <= now && s.lockedUntil < now)
+        .sort((a, b) => a.nextAt - b.nextAt).slice(0, Math.max(1, Math.min(limit, 50)))
+        .map((s) => {
+          Object.assign(s, { lockedUntil: now + leaseSeconds * 1000, lockedBy: owner });
+          return {
+            id: s.id, brandId: s.brandId, storeKey: brandKeys.get(s.brandId) ?? null, pedidoLive: s.kind === "pedido" ? s.subject : null,
+            whatsapp: s.kind === "whatsapp" ? s.subject : null, attempts: s.attempts, createdAt: s.createdAt, retryFrom: s.retryFrom,
+          };
+        });
+    },
+    async finishSuppression(id, owner, f) {
+      const s = suppressions.find((x) => x.id === id && x.lockedBy === owner && x.state === "pendiente");
+      if (!s) return false;
+      Object.assign(s, { state: f.state, attempts: f.attempts, lockedUntil: 0, lockedBy: null, lastError: f.state === "enviado" ? null : (f.error ?? null) });
+      if (f.state === "pendiente") s.nextAt = f.nextAt?.getTime() ?? Date.now();
+      if (f.state === "enviado") Object.assign(s, { subject: null, storeRequest: f.request ?? null, storeDeadline: f.deadline ?? null, sentAt: new Date().toISOString() });
+      return true;
+    },
+    async retrySuppression(id) {
+      const s = suppressions.find((x) => x.id === id && x.state === "fallido");
+      if (!s || suppressions.some((x) => x.brandId === s.brandId && x.hash === s.hash && x.state === "pendiente")) return false;
+      Object.assign(s, { state: "pendiente", nextAt: Date.now(), retryFrom: new Date().toISOString(), lastError: null, lockedUntil: 0, lockedBy: null });
+      return true;
+    },
+    async listSuppressions(limit) {
+      return suppressions.slice(0, Math.max(1, Math.min(200, limit))).map(({ hash: _h, nextAt: _n, lockedUntil: _l, lockedBy: _b, retryFrom: _r, ...row }) => row);
     },
     /** Solo pruebas: marcar una marca como integrada. */
     setBrandStoreKey(brandId: string, key: string | null) {

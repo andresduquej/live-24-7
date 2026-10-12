@@ -1,8 +1,8 @@
 // Sincronización con la tienda (contrato §6): envía la cola (outbox) y consulta estados y guías.
 // Seguro con varias instancias: la base reparte los envíos con arriendo (outbox_claim … skip locked).
 import { randomUUID } from "node:crypto";
-import { ORDER_STATUSES, type OrderStatus, type Store } from "./types.ts";
-import { buildOrderBody, getOrderState, getPolicy, MissingSkuError, postOrder, tiendaConfig, FINAL_STORE_STATES } from "./tienda.ts";
+import { ORDER_STATUSES, type OrderStatus, type Store, type SuppressionFinish } from "./types.ts";
+import { buildOrderBody, getOrderState, getPolicy, MissingSkuError, postOrder, postSuppression, tiendaConfig, tiendaHmac, FINAL_STORE_STATES } from "./tienda.ts";
 
 type Fetch = typeof fetch;
 type Opts = { fetch?: Fetch; env?: Record<string, string | undefined>; now?: () => number; log?: (m: string) => void; paceMs?: number };
@@ -155,6 +155,61 @@ export async function pollStatuses(store: Store, opts: Opts = {}): Promise<numbe
 
 export const isFinalStoreState = (s: string | null | undefined) => !!s && FINAL_STORE_STATES.includes(s);
 
+/** Reenvío a la tienda de las supresiones pedidas directamente a Live (T3, RESPUESTA-5 §4). Nunca lanza por una
+ *  solicitud individual. 202 → «enviado» (y se borra el dato); 409 → otra fecha y firma enseguida; 401 → revisar la
+ *  firma (6 h); 413/422 → «fallido»; caída o red → espera creciente hasta 72 h y luego «fallido» (con «Reintentar»). */
+export async function processSuppressions(store: Store, opts: Opts = {}): Promise<number> {
+  const now = opts.now ?? Date.now;
+  const log = opts.log ?? ((m: string) => console.warn(`[tienda] ${m}`));
+  const owner = randomUUID();
+  const rows = await store.claimSuppressions(10, 120, owner);
+  for (const row of rows) {
+    const finish = (r: SuppressionFinish) => store.finishSuppression(row.id, owner, r);
+    const attempts = row.attempts + 1;
+    const giveUp = () => now() - Date.parse(row.retryFrom ?? row.createdAt) > GIVE_UP_MS;
+    try {
+      const cfg = tiendaConfig(row.storeKey, opts.env);
+      const hmac = tiendaHmac(row.storeKey, opts.env);
+      const subject = row.pedidoLive ? { pedidoLive: row.pedidoLive } : row.whatsapp ? { whatsapp: row.whatsapp } : null;
+      if (!subject) {
+        await finish({ state: "fallido", attempts: row.attempts, error: "sin dato del titular" });
+        continue;
+      }
+      if (!cfg || !hmac) {
+        // Falta URL, token o HMAC de la marca: no se pierde; el panel lo muestra y se reintenta.
+        await finish(giveUp() ? { state: "fallido", attempts: row.attempts, error: "Falta la configuración de la tienda (URL, token o HMAC)" }
+          : { state: "pendiente", attempts: row.attempts, nextAt: new Date(now() + 10 * 60_000), error: "Falta la configuración de la tienda (URL, token o HMAC)" });
+        continue;
+      }
+      const r = await postSuppression(cfg, hmac, subject, opts.fetch);
+      switch (r.kind) {
+        case "ok":
+          await finish({ state: "enviado", attempts, request: r.solicitud, deadline: r.plazo });
+          break;
+        case "repetida":
+          await finish({ state: "pendiente", attempts, nextAt: new Date(now() + (attempts <= 3 ? 5_000 : backoffMs(attempts))), error: "409 firma_repetida" });
+          break;
+        case "auth":
+          await finish(giveUp() ? { state: "fallido", attempts, error: "401: la tienda rechazó la firma (revisar TIENDA_HMAC de la marca)" }
+            : { state: "pendiente", attempts, nextAt: new Date(now() + 6 * 3_600_000), error: "401: la tienda rechazó la firma (revisar TIENDA_HMAC de la marca)" });
+          log(`firma de supresión rechazada para la marca ${cfg.key}`);
+          break;
+        case "definitivo":
+          await finish({ state: "fallido", attempts, error: `${r.status} ${r.error}` });
+          break;
+        case "temporal":
+          await finish(giveUp() ? { state: "fallido", attempts, error: `Sin respuesta de la tienda en 72 h (${r.why})` }
+            : { state: "pendiente", attempts, nextAt: new Date(now() + backoffMs(attempts)), error: r.why });
+          break;
+      }
+    } catch (e) {
+      log(`supresión ${row.id.slice(0, 8)}: ${(e as Error).message}`); // sin datos personales
+      await finish({ state: "pendiente", attempts, nextAt: new Date(now() + backoffMs(attempts)), error: "error interno" }).catch(() => {});
+    }
+  }
+  return rows.length;
+}
+
 /** Arranca los ciclos en el servidor (instrumentation). Solo si hay TIENDA_URL. */
 export function startStoreSync(getStore: () => Store) {
   if (!process.env.TIENDA_URL) return;
@@ -168,6 +223,7 @@ export function startStoreSync(getStore: () => Store) {
     try {
       const store = getStore();
       while ((await processOutbox(store)) === 10) {} // vacía la cola en tandas de 10
+      while ((await processSuppressions(store)) === 10) {} // supresiones pedidas a Live → tienda (T3)
       await pollStatuses(store);
     } catch (e) {
       console.warn("[tienda] ciclo:", (e as Error).message);
