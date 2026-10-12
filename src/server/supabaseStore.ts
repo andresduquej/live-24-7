@@ -623,9 +623,25 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       }));
     },
 
+    async brandLiveSummaryV2(brandId, since, until) {
+      if (!isId(brandId)) return [];
+      const rows = await json<Row[]>(
+        await call("rpc/brand_live_summary_v2", { method: "POST", body: JSON.stringify({ p_brand: brandId, p_since: since.toISOString(), p_until: until.toISOString() }) }),
+        "resumen de lives",
+      );
+      return rows.map((r) => ({
+        campanaId: String(r.campana_id), slug: String(r.slug), nombre: String(r.nombre), estado: String(r.estado), visitas: Number(r.visitas),
+        porRevisar: Number(r.por_revisar), rechazadosTienda: Number(r.rechazados_tienda), sinEnviar: Number(r.sin_enviar), actualizado: new Date(String(r.actualizado)).toISOString(),
+      }));
+    },
+    async brandInfo(brandId) {
+      if (!isId(brandId)) return null;
+      const r = (await json<Row[]>(await call(`brands?id=eq.${brandId}&select=id,name,whatsapp,store_key`), "marca"))[0];
+      return r ? { id: String(r.id), name: String(r.name), whatsapp: String(r.whatsapp ?? ""), storeKey: r.store_key ? String(r.store_key) : null } : null;
+    },
     async listCampaigns(): Promise<CampaignSummary[]> {
       const rows = await json<Row[]>(
-        await call("campaigns?select=id,slug,internal_name,status,brands(name),products(name,price_cop)&order=created_at.desc&limit=500"),
+        await call("campaigns?select=id,slug,internal_name,status,brand_id,brands(name),products(name,price_cop)&order=created_at.desc&limit=500"),
         "campañas",
       );
       return rows.map((r) => ({
@@ -634,6 +650,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         internalName: String(r.internal_name),
         status: r.status as CampaignStatus,
         brand: String((r.brands as Row).name),
+        brandId: String(r.brand_id),
         product: String((r.products as Row).name),
         priceCop: Number((r.products as Row).price_cop),
       }));

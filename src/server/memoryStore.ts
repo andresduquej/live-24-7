@@ -248,6 +248,22 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
           };
         });
     },
+    async brandLiveSummaryV2(brandId, since, until) {
+      const t0 = since.getTime(), t1 = until.getTime();
+      return drafts
+        .filter((d) => d.brand.id === brandId)
+        .map((d) => {
+          const os = orders.filter((o) => o.campaignId === d.id && Date.parse(o.createdAt) >= t0 && Date.parse(o.createdAt) < t1);
+          return {
+            campanaId: d.id!, slug: d.slug, nombre: d.internalName, estado: d.status ?? "draft",
+            visitas: new Set(events.filter((e) => e.campaignId === d.id && e.type === "view" && e.at >= t0 && e.at < t1).map((e) => e.sessionId)).size,
+            porRevisar: os.filter((o) => o.storeState === "por_revisar" || o.storeState === "config").length,
+            rechazadosTienda: os.filter((o) => o.storeState === "rechazado_tienda").length,
+            sinEnviar: os.filter((o) => o.storeState === "sin_enviar").length,
+            actualizado: new Date().toISOString(),
+          };
+        });
+    },
     async brandDomain(brandId) {
       const d = domains.get(brandId);
       return d ? { ...d } : null;
@@ -442,12 +458,17 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
         .sort((a, b) => b.visitas - a.visitas);
     },
 
+    async brandInfo(brandId) {
+      const d = drafts.find((x) => x.brand.id === brandId);
+      return d ? { id: brandId, name: d.brand.name, whatsapp: d.brand.whatsapp, storeKey: null } : null;
+    },
     async listCampaigns(): Promise<CampaignSummary[]> {
       return drafts.map((d) => ({
         id: d.id!,
         slug: d.slug,
         internalName: d.internalName,
         brand: d.brand.name,
+        brandId: d.brand.id ?? "",
         product: d.product.name,
         priceCop: d.product.priceCop,
         status: d.status,

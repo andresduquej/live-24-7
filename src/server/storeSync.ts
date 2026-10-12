@@ -92,6 +92,7 @@ export async function processOutbox(store: Store, opts: Opts = {}): Promise<numb
             "consentimiento.aceptadoEn": "La autorización del comprador tiene más de 75 h: confírmalo por WhatsApp y crea un pedido nuevo",
             "direccion.codigoDane": "La tienda no reconoce el municipio (código DANE)",
             zona_sin_envio: "La tienda no envía a ese municipio",
+            producto_no_disponible: "El producto está apagado para el live en la tienda («Disponible en el live»)", // RESPUESTA-4 A5
           };
           const msg = known[r.error] ?? known[r.detalle] ?? `${r.error}${r.detalle ? `: ${r.detalle}` : ""}`;
           await store.updateStoreFields(row.orderId, { storeState: "rechazado_tienda", storeError: msg });

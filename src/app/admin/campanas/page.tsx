@@ -2,28 +2,35 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import AdminNav from "@/components/AdminNav";
 import { formatCop } from "@/lib/campaigns";
-import { isAdmin } from "@/server/adminGuard";
+import { campaignAccess } from "@/server/adminGuard";
 import { getStore } from "@/server/store";
 
 export const dynamic = "force-dynamic";
 const LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
 
 export default async function Campaigns() {
-  if (!(await isAdmin())) redirect("/admin/login");
+  const role = await campaignAccess();
+  if (!role) redirect("/admin/login");
+  const editor = role === "admin" ? null : role.brandId;
   let list;
+  let brandName: string | undefined;
   try {
     list = await getStore().listCampaigns();
+    if (editor) {
+      list = list.filter((c) => c.brandId === editor); // editor de marca: solo las suyas (A8)
+      brandName = (await getStore().brandInfo(editor))?.name ?? "la marca";
+    }
   } catch {
     return (
       <main className="store admin">
-        <AdminNav current="campanas" />
+        <AdminNav current="campanas" editor={editor ? "la marca" : undefined} />
         <p className="err">No se pudo leer la base de datos.</p>
       </main>
     );
   }
   return (
     <main className="store admin">
-      <AdminNav current="campanas" />
+      <AdminNav current="campanas" editor={brandName} />
       <header className="adminbar">
         <h1>Campañas ({list.length})</h1>
         <Link className="cta small" href="/admin/campanas/nueva">+ Nueva campaña</Link>

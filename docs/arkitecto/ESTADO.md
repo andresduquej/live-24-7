@@ -17,6 +17,11 @@ Actualizado: 2026-10-11 (noche, tarde) · `main` · solo local, sin push · 115/
 - 12 de 13 resueltos, A14-13 aceptado. Evidencia en auditorias/A-014/evaluacion.md. Adenda de la tienda actualizada (estados nuevos).
 - ⏳ Siguiente: auditoría A-015 (D-60 cuenta regresiva + correcciones A-014).
 
+### RESPUESTA-4 de la tienda atendida (D-62) · 123/123
+- ✅ Resumen v2 (sin dinero, visitas reales, pedidos que quedaron en Live), firma A3, A5, receptor SSO A8 con sesión de editor por marca. Probado por HTTP y en navegador desde otro sitio.
+- ⏳ `docs/integracion/RESPUESTA-LIVE-3.md` para que Andrés la pegue a la tienda. ⏳ `LIVE_SSO_SECRETO` real: lo genera Andrés en ambos `.env`.
+- ⏳ Auditoría A-015 (D-60 + D-61) en curso; D-62 (SSO) entra en la siguiente.
+
 **Decisiones de Andrés pendientes:** precio del collar (P-44, se resuelve con N2) · doble opt-in WhatsApp (P-42) · retención del chat 180 días y aviso de privacidad (P-39, P-46) · Botcake: ID de flujo, página y token (P-38) · dónde se aloja Live (P-22).
 
 ---|---|

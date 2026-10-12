@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { adminConfig, revokeSession, SESSION_COOKIE, sameOrigin, sessionExpiry, sessionHash, verifySession } from "@/server/auth";
+import { adminConfig, revokeSession, SESSION_COOKIE, sameOrigin, sessionExpiry, sessionHash, sessionRole } from "@/server/auth";
 import { getStore } from "@/server/store";
 
 export async function POST(req: Request) {
@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   const cfg = adminConfig();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   // Solo sesiones válidas (A-004). En memoria para esta instancia y en la base para todas (P-23).
-  if (token && verifySession(token, cfg.secret, Date.now(), cfg.generation)) {
+  if (token && sessionRole(token, cfg.secret, Date.now(), cfg.generation)) { // también la del editor de marca
     revokeSession(token, cfg.secret, cfg.generation);
     let saved = false;
     for (let i = 0; i < 2 && !saved; i++) {

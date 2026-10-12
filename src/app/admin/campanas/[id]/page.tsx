@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import AdminNav from "@/components/AdminNav";
 import CampaignEditor from "@/components/CampaignEditor";
-import { isAdmin } from "@/server/adminGuard";
+import { campaignAccess } from "@/server/adminGuard";
 import { getStore } from "@/server/store";
 
 export const dynamic = "force-dynamic";
@@ -14,19 +14,22 @@ export default async function EditCampaign({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ ok?: string }>;
 }) {
-  if (!(await isAdmin())) redirect("/admin/login");
+  const role = await campaignAccess();
+  if (!role) redirect("/admin/login");
   const { id } = await params;
   const { ok } = await searchParams;
   const store = getStore();
   if (!UUID.test(id) && !(store.kind === "memory" && /^mem-[a-z0-9-]+$/.test(id))) notFound();
   const draft = await store.getCampaignDraft(id).catch(() => null);
   if (!draft) notFound();
+  const editor = role !== "admin";
+  if (editor && draft.brand.id !== role.brandId) notFound(); // campaña de otra marca (A8)
   return (
     <main className="store admin">
-      <AdminNav current="campanas" />
+      <AdminNav current="campanas" editor={editor ? draft.brand.name : undefined} />
       <h1>{draft.internalName}</h1>
       {ok && <p className="ok" role="status">Campaña creada.</p>}
-      <CampaignEditor initial={draft} />
+      <CampaignEditor initial={draft} lockBrand={editor} />
     </main>
   );
 }

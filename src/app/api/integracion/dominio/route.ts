@@ -4,7 +4,7 @@
 //       pendiente_dns → (TXT) → pendiente_https → (https://<dominio> llega a Live) → activo.
 //       caducado: 7 días sin TXT, hay que registrarlo de nuevo · dominio_en_uso: otra marca ya lo verificó.
 // Firma igual que la supresión: X-Fecha (±5 min) y X-Firma = HMAC-SHA256 hex de «<X-Fecha>.<cuerpo>» (PUT) o
-// «<X-Fecha>.<ruta con consulta>» (GET) con el secreto HMAC de la marca. El PUT es de un solo uso.
+// «<X-Fecha>.GET <ruta con consulta>» (GET, RESPUESTA-4 A3) con el secreto HMAC de la marca. El PUT es de un solo uso.
 import { NextResponse } from "next/server";
 import { clientIp, getStore, hashIp, readBody } from "@/server/store";
 import { fechaOk, matchBrand, sigHash, SIGNATURE_WINDOW_MS } from "@/server/tiendaSignature";
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   const store = getStore();
   try {
-    const brand = await auth(req, store, u.pathname + u.search);
+    const brand = await auth(req, store, `GET ${u.pathname}${u.search}`); // A3: método + ruta
     if (brand === "limite") return NextResponse.json({ error: "limite" }, { status: 429 });
     if (!brand) return NextResponse.json({ error: "firma_invalida" }, { status: 401 });
     return NextResponse.json(await state(store, brand.id), { headers: { "cache-control": "no-store" } });

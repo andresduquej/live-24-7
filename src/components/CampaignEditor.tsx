@@ -18,7 +18,8 @@ import { formatSizes, formatSkus, formatTiers, parseSizes, parseSkus, parseTiers
 
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
 
-export default function CampaignEditor({ initial }: { initial: CampaignDraft }) {
+/** lockBrand: editor de una marca (entró desde la tienda, A8): la marca no se cambia aquí. */
+export default function CampaignEditor({ initial, lockBrand = false }: { initial: CampaignDraft; lockBrand?: boolean }) {
   const [d, setD] = useState<CampaignDraft>(initial);
   const [commentsText, setCommentsText] = useState(formatComments(initial.comments));
   // Variantes y paquetes como texto editable; se convierten al guardar.
@@ -168,12 +169,12 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
         {!isNew && <p className="hint">Los cambios de marca y producto se aplican a todas las campañas que los usan. Los pedidos ya hechos conservan su precio.</p>}
         <label>
           Nombre
-          <input value={d.brand.name} onChange={(e) => setBrand("name", e.target.value)} />
+          <input value={d.brand.name} readOnly={lockBrand} onChange={(e) => setBrand("name", e.target.value)} />
           {err("brandName")}
         </label>
         <label>
           WhatsApp (57 + celular)
-          <input inputMode="tel" placeholder="573001234567" value={d.brand.whatsapp} onChange={(e) => setBrand("whatsapp", e.target.value.replace(/\D/g, ""))} />
+          <input inputMode="tel" placeholder="573001234567" value={d.brand.whatsapp} readOnly={lockBrand} onChange={(e) => setBrand("whatsapp", e.target.value.replace(/\D/g, ""))} />
           {err("brandWhatsapp")}
         </label>
       </fieldset>

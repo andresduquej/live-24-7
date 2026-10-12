@@ -18,6 +18,8 @@ export const EVENT_TYPES = ["view", "play", "ended", "replay", "store_click", "f
 
 /** Embudo por campaña: sesiones únicas por paso; minutos vistos; pedidos según la tabla de pedidos. */
 export type BrandLive = { slug: string; nombre: string; estado: string; visitas: number; pedidos: number; ventasCop: number; upsellPct: number; creado: string };
+/** Resumen v2 para la tienda (RESPUESTA-4 §3): sin dinero; visitas reales y pedidos que se quedaron en Live. */
+export type BrandLiveV2 = { campanaId: string; slug: string; nombre: string; estado: string; visitas: number; porRevisar: number; rechazadosTienda: number; sinEnviar: number; actualizado: string };
 
 export type CampaignMetrics = {
   campaignId: string;
@@ -139,6 +141,8 @@ export interface Store {
   campaignMetrics(since: Date): Promise<CampaignMetrics[]>;
   // Editor de campañas (solo panel)
   listCampaigns(): Promise<CampaignSummary[]>;
+  /** Datos de una marca (editor de marca, A8). */
+  brandInfo(brandId: string): Promise<{ id: string; name: string; whatsapp: string; storeKey: string | null } | null>;
   getCampaignDraft(id: string): Promise<CampaignDraft | null>;
   /** Guarda todo de forma atómica y devuelve el id. Lanza SlugTakenError si el enlace ya existe. */
   saveCampaign(draft: CampaignDraft): Promise<string>;
@@ -193,6 +197,7 @@ export interface Store {
   latestPublishedSlug(brandId: string): Promise<string | null>;
   /** Resumen agregado de los lives de una marca (sección «🔴 Live» del panel de la tienda). */
   brandLiveSummary(brandId: string, since: Date, until: Date): Promise<BrandLive[]>;
+  brandLiveSummaryV2(brandId: string, since: Date, until: Date): Promise<BrandLiveV2[]>;
   /** Registra una firma; false si ya se usó. */
   useNonce(sigHash: string, ttlSeconds: number): Promise<boolean>;
   suppressSubject(brandId: string, orderCode: string | null, phone: string | null): Promise<number>;

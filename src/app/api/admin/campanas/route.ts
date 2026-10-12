@@ -3,7 +3,7 @@ import { parseYouTubeId, validateDraft, CAMPAIGN_STATUSES, type CampaignDraft } 
 import { checkYouTubeEmbed } from "@/server/youtube";
 import { normalizeExperience, validateExperience } from "@/lib/experience";
 import { missingSkus, normalizeOptions } from "@/lib/pricing";
-import { guardMutation } from "@/server/adminGuard";
+import { guardCampaignMutation } from "@/server/adminGuard";
 import { getStore, readBody } from "@/server/store";
 import { InvalidDataError, NotFoundError, SlugTakenError } from "@/server/types";
 
@@ -56,8 +56,8 @@ function toDraft(b: Record<string, unknown>): CampaignDraft {
 }
 
 export async function POST(req: Request) {
-  const denied = await guardMutation(req);
-  if (denied) return denied;
+  const g = await guardCampaignMutation(req);
+  if ("denied" in g) return g.denied;
   const raw = await readBody(req, 64_000);
   if (raw === null) return NextResponse.json({ message: "Demasiado grande" }, { status: 413 });
   let draft: CampaignDraft;
@@ -69,6 +69,22 @@ export async function POST(req: Request) {
   } catch {
     // JSON roto o id no válido
     return NextResponse.json({ message: "Solicitud no válida" }, { status: 400 });
+  }
+  // Editor de una marca (A8): solo campañas y productos de SU marca; la marca (nombre, WhatsApp) no se cambia aquí.
+  if (g.role !== "admin") {
+    const brandId = g.role.brandId;
+    try {
+      const b = await getStore().brandInfo(brandId);
+      if (!b) return NextResponse.json({ message: "No autorizado" }, { status: 401 });
+      if (draft.id) {
+        const cur = await getStore().getCampaignDraft(draft.id);
+        if (!cur || cur.brand.id !== brandId) return NextResponse.json({ message: "La campaña, marca o producto ya no existe" }, { status: 404 });
+        if (draft.product.id && draft.product.id !== cur.product.id) return NextResponse.json({ message: "Solicitud no válida" }, { status: 400 });
+      } else if (draft.product.id) return NextResponse.json({ message: "Solicitud no válida" }, { status: 400 });
+      draft = { ...draft, brand: { id: b.id, name: b.name, whatsapp: b.whatsapp } };
+    } catch {
+      return NextResponse.json({ message: "No se pudo guardar. Intenta de nuevo." }, { status: 503 });
+    }
   }
   // Las URLs mal escritas se vacían al normalizar: se avisan sobre lo que escribió el operador.
   const errors = { ...validateExperience(rawExperience), ...validateDraft(draft) };

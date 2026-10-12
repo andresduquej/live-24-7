@@ -7,6 +7,10 @@ const SCRYPT = { N: 16384, r: 8, p: 1 };
 
 export const SESSION_COOKIE = "lv_admin";
 export const SESSION_SECONDS = 8 * 60 * 60; // 8 h (A-001 H-13: ventana menor para un token robado)
+/** Sesión de editor de UNA marca, abierta desde el panel de la tienda («Configurar en Live ↗», A8). */
+export const EDITOR_SECONDS = 2 * 60 * 60;
+export type SessionRole = "admin" | { brandId: string };
+const EDITOR_ROLE = /^ed-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mem-[a-z0-9-]+)$/;
 
 export function hashPassword(password: string, salt = randomBytes(16).toString("hex")): string {
   const key = scryptSync(password, salt, 64, SCRYPT).toString("hex");
@@ -31,7 +35,7 @@ const revoked = (g.__lvRevoked ??= new Map<string, number>());
 const MAX_REVOKED = 1_000;
 /** Solo se revocan sesiones VÁLIDAS (A-004: antes cualquier cookie basura llenaba la memoria). */
 export function revokeSession(token: string | undefined, secret: string | undefined, generation = "0", now = Date.now()) {
-  if (!token || !verifySession(token, secret, now, generation)) return;
+  if (!token || !sessionRole(token, secret, now, generation)) return;
   for (const [t, exp] of revoked) if (exp < now) revoked.delete(t);
   revoked.set(token, now + SESSION_SECONDS * 1000);
   while (revoked.size > MAX_REVOKED) revoked.delete(revoked.keys().next().value as string);
@@ -51,26 +55,34 @@ export function sessionExpiry(token: string): number {
   return Number(token.split(".")[1]) || 0;
 }
 
-export function createSession(secret: string, generation = "0", now = Date.now()): string {
-  const payload = `admin.${now + SESSION_SECONDS * 1000}.${generation}.${randomBytes(8).toString("hex")}`;
+/** Sesión del operador (admin, 8 h) o del editor de una marca (2 h). */
+export function createSession(secret: string, generation = "0", now = Date.now(), role: SessionRole = "admin"): string {
+  const r = role === "admin" ? "admin" : `ed-${role.brandId}`;
+  if (r !== "admin" && !EDITOR_ROLE.test(r)) throw new Error("marca no válida");
+  const secs = role === "admin" ? SESSION_SECONDS : EDITOR_SECONDS;
+  const payload = `${r}.${now + secs * 1000}.${generation}.${randomBytes(8).toString("hex")}`;
   return `${payload}.${sign(payload, secret)}`;
 }
 
-export function verifySession(
-  token: string | undefined,
-  secret: string | undefined,
-  now = Date.now(),
-  generation = "0",
-): boolean {
-  if (!token || !secret || secret.length < 32 || revoked.has(token)) return false;
+/** Rol de una sesión válida y vigente, o null. */
+export function sessionRole(token: string | undefined, secret: string | undefined, now = Date.now(), generation = "0"): SessionRole | null {
+  if (!token || !secret || secret.length < 32 || token.length > 300 || revoked.has(token)) return null;
   const i = token.lastIndexOf(".");
-  if (i < 0) return false;
+  if (i < 0) return null;
   const payload = token.slice(0, i);
   const mac = Buffer.from(token.slice(i + 1));
   const want = Buffer.from(sign(payload, secret));
-  if (mac.length !== want.length || !timingSafeEqual(mac, want)) return false;
+  if (mac.length !== want.length || !timingSafeEqual(mac, want)) return null;
   const [role, exp, gen] = payload.split(".");
-  return role === "admin" && Number(exp) > now && gen === generation;
+  if (!(Number(exp) > now) || gen !== generation) return null;
+  if (role === "admin") return "admin";
+  const m = EDITOR_ROLE.exec(role);
+  return m ? { brandId: m[1] } : null;
+}
+
+/** Solo el operador (admin). Las sesiones de editor de marca NO pasan por aquí. */
+export function verifySession(token: string | undefined, secret: string | undefined, now = Date.now(), generation = "0"): boolean {
+  return sessionRole(token, secret, now, generation) === "admin";
 }
 
 export function adminConfig() {

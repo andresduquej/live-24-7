@@ -30,6 +30,7 @@ export type CampaignSummary = {
   slug: string;
   internalName: string;
   brand: string;
+  brandId: string;
   product: string;
   priceCop: number;
   status: CampaignStatus;
