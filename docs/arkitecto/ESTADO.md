@@ -1,6 +1,19 @@
 # Estado
 
-Actualizado: 2026-10-11 (noche, tarde) · `main` · solo local, sin push · 115/115 pruebas (base aislada, D-53) · build 18/18
+Actualizado: 2026-10-12 (madrugada) · `main` · solo local, sin push · 143/143 pruebas (base aislada, D-53) · build OK
+
+### Madrugada 12 oct · 143/143
+| Pieza | Estado | Evidencia |
+|---|---|---|
+| A-015c corregida (A15-01 permiso ligado a la cookie `lv_o`; A15-02 confirmación del acceso; A15-03 IPv6) | ✅ auditada en A-016 | `auditorias/A-015/evaluacion.md` |
+| D-65 RESPUESTA-5 de la tienda (formulario SSO suyo, GET firmados sin método, resumen con `pedidos`/`creado`, N2 `upsell.disponible`) | ✅ sin hallazgos en A-016 | `scratch/r5-http.mts` 5/5 |
+| D-66 confirmación del acceso desde la tienda | ✅ | `scratch/sso-http.mts` 25/25; navegador (Chrome) |
+| D-67 supresión pedida a Live → tienda (`/admin/supresion`, migración 18) | ✅ contra el simulador · ⏳ A-017 | `tests/t3.test.ts` 5/5; `scratch/t3-http.mts` 14/14 |
+| A-016 (Codex) | ✅ evaluada y corregida (A16-01, -02 en parte, -03; -04 → P-49) | `auditorias/A-016/evaluacion.md` |
+| RESPUESTA-LIVE-3 | ✅ reescrita: responde a RESPUESTA-4 y RESPUESTA-5 · ⏳ Andrés la lee y la pega | `docs/integracion/RESPUESTA-LIVE-3.md` |
+| Entorno | `scratch/arrancar-todo.sh` arranca también el simulador con HMAC (`restart-sim.sh`) | — |
+
+**Para Andrés:** P-50 (secreto del acceso: `TIENDA_SSO_<CLAVE>` en Live = `LIVE_SSO_SECRETO` en la tienda) · P-48 (zonas desconocidas: tomar o bloquear) · P-42 · P-39/P-46 · P-38 · P-22 · pegar RESPUESTA-LIVE-3 y la §1–2 actualizada de LIVE-EN-PANEL-TIENDA-2. P-44 se cerró por su decisión 8.
 
 | Área | Estado |
 |---|---|
