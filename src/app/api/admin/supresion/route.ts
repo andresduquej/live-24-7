@@ -16,12 +16,19 @@ export async function POST(req: Request) {
   const marca = f.get("marca") ?? "";
   const pedido = (f.get("pedido") ?? "").trim().toUpperCase();
   const tel = (f.get("whatsapp") ?? "").replace(/\D/g, "");
+  const correo = (f.get("correo") ?? "").trim().toLowerCase();
   if (f.get("confirmo") !== "1") return back("confirma");
   const phone = tel ? tel.slice(-10) : "";
-  // Un solo titular por solicitud, con la misma forma que acepta la tienda.
-  if (!UUID.test(marca) || Boolean(pedido) === Boolean(phone) || (pedido && !/^LV-[0-9A-F]{8}$/.test(pedido)) ||
-      (phone && (!/^3\d{9}$/.test(phone) || (tel.length > 10 && !/^57\d{10}$/.test(tel))))) return back("datos");
+  // Un solo titular por solicitud: pedido o WhatsApp (los que acepta la tienda) o correo (solo en Live, P-29).
+  if (!UUID.test(marca) || [pedido, phone, correo].filter(Boolean).length !== 1 || (pedido && !/^LV-[0-9A-F]{8}$/.test(pedido)) ||
+      (phone && (!/^3\d{9}$/.test(phone) || (tel.length > 10 && !/^57\d{10}$/.test(tel)))) ||
+      (correo && (correo.length > 254 || !/^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,63}$/.test(correo)))) return back("datos");
   try {
+    if (correo) {
+      const r = await getStore().suppressEmail(marca, correo);
+      console.info(`[supresion] solicitud directa registrada (correo), ${r.registros} registro(s), ${r.pedidos} pedido(s)`);
+      return back(r.pedidos ? "okc" : "ok");
+    }
     const r = await getStore().suppressDirect(marca, pedido || null, phone || null);
     console.info(`[supresion] solicitud directa registrada (${pedido ? "pedido" : "whatsapp"}), ${r.registros} registro(s), reenvío: ${r.reenvio ? "sí" : "no"}`);
     return back(r.reenvio ? "okt" : "ok");

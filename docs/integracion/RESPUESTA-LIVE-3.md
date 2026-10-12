@@ -86,6 +86,7 @@
   | `413` o `422` | «Fallida», visible en el panel de Live con «Reintentar». |
   | `429`, `503` o sin conexión | Reintenta a 1 min, 5 min, 15 min, 1 h y luego cada 6 h, hasta 72 h. |
 
+- Si la persona solo da su **correo**, Live suprime lo suyo y les envía una solicitud **por cada pedido de Live con ese correo** (`pedidoLive`). El correo nunca se envía, porque su ruta no lo recibe.
 - Las supresiones que ustedes envían a Live (`POST /api/integracion/tienda/supresion`) **no se reenvían de vuelta**.
 - **Probado** contra nuestro simulador de su ruta (misma firma y respuestas): 202 con `SUP-1` y plazo; tienda caída, firma rechazada, 422 y «Reintentar».
 

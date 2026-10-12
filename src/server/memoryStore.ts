@@ -345,6 +345,22 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       });
       return { id, registros: n, reenvio: integrated };
     },
+    async suppressEmail(brandId, email) {
+      const e = email.trim().toLowerCase();
+      if (e.length > 254 || !/^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,63}$/.test(e)) throw new InvalidDataError("correo no válido");
+      const codes = orders.filter((o) => o.brandId === brandId && !(o as { suppressed?: boolean }).suppressed && (o.correo ?? "").toLowerCase() === e).map((o) => o.code);
+      let n = 0;
+      for (const c of codes) n += (await this.suppressDirect(brandId, c, null)).registros;
+      for (let i = leads.length - 1; i >= 0; i--) if (leads[i].brandId === brandId && (leads[i].email ?? "").toLowerCase() === e) { leads.splice(i, 1); n++; }
+      for (let i = chat.length - 1; i >= 0; i--) if (chat[i].brandId === brandId && (chat[i].email ?? "").toLowerCase() === e) { chat.splice(i, 1); n++; }
+      const id = randomUUID();
+      suppressions.unshift({
+        id, brandId, brand: drafts.find((d) => d.brand.id === brandId)?.brand.name ?? "", kind: "correo", subject: null, localRecords: n, state: "local",
+        attempts: 0, lastError: null, storeRequest: null, storeDeadline: null, createdAt: new Date().toISOString(), sentAt: null,
+        hash: createHash("sha256").update(`correo:${e}`).digest("hex"), nextAt: 0, lockedUntil: 0, lockedBy: null, retryFrom: null,
+      });
+      return { id, registros: n, pedidos: codes.length };
+    },
     async claimSuppressions(limit, leaseSeconds, owner) {
       const now = Date.now();
       return suppressions

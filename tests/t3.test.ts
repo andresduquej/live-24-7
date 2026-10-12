@@ -151,3 +151,44 @@ test("T3: la misma solicitud dos veces no duplica el reenvío pendiente; datos i
     await t.sim.close();
   }
 });
+
+test("P-29: por correo → borra contactos y chat con ese correo y anonimiza sus pedidos; en marca integrada reenvía cada pedido; no guarda el correo", opts, async () => {
+  const t = await setup();
+  try {
+    const email = `t3-${randomUUID().slice(0, 8)}@ejemplo.co`;
+    const { order: o2 } = await t.s.createOrder({
+      requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase(), campaignId: t.c.id, brandId: t.brandId,
+      priceCop: 23000, producto: "Camiseta", nombres: "Con Correo", telefono: "3" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0"), departamento: "Antioquia",
+      municipio: "Medellín", direccion: "Calle 2", complemento: "", correo: email.toUpperCase(), quantity: 1, items: [],
+      discountCop: 0, extrasCop: 0, totalCop: 23000, consent: { text: "Autorizo el tratamiento de mis datos personales.", version: "0123456789ab", at: new Date().toISOString() },
+    });
+    await t.s.createLead({ requestId: randomUUID(), brandId: t.brandId, campaignId: t.c.id, email, whatsapp: null, consentText: "Autorizo a la tienda a avisarme de próximos lives." });
+    await t.s.createChatMessage({ campaignId: t.c.id, brandId: t.brandId, sessionHash: null, viewerName: "Usuario 1", body: `mi correo es ${email}`, phone: null, email, intent: "contacto", atSecond: 10 });
+    const r = await t.s.suppressEmail(t.brandId, ` ${email} `);
+    assert.ok(r.registros >= 3, String(r.registros));
+    assert.equal(r.pedidos, 1);
+    assert.equal(sql(`select count(*) from leads where brand_id = '${t.brandId}' and lower(email) = '${email}'`), "0");
+    assert.equal(sql(`select count(*) from chat_messages where brand_id = '${t.brandId}' and lower(email) = '${email}'`), "0");
+    assert.equal(sql(`select nombres || '|' || coalesce(correo, '-') from orders where id = '${o2.id}'`), "[suprimido]|-");
+    assert.equal(t.row(r.id), "local|-|-|0|-"); // el registro del correo no guarda el dato
+    assert.equal(sql(`select count(*) from store_suppressions where brand_id = '${t.brandId}' and kind = 'pedido' and pedido_live = '${o2.code}' and state = 'pendiente'`), "1");
+    await assert.rejects(t.s.suppressEmail(t.brandId, "no-es-correo"));
+  } finally {
+    await t.sim.close();
+  }
+});
+
+test("P-29 (memoria): por correo borra los contactos y los mensajes del chat con ese correo, solo en esa marca", async () => {
+  const { createMemoryStore } = await import(`../src/server/memoryStore.ts`);
+  const s = createMemoryStore();
+  const b1 = randomUUID(), b2 = randomUUID(), c = randomUUID(), email = `p29-${randomUUID().slice(0, 6)}@ejemplo.co`;
+  const consentText = "Autorizo a la tienda a avisarme de próximos lives.";
+  await s.createLead({ requestId: randomUUID(), brandId: b1, campaignId: c, email, whatsapp: null, consentText });
+  await s.createLead({ requestId: randomUUID(), brandId: b2, campaignId: c, email, whatsapp: null, consentText });
+  await s.createChatMessage({ campaignId: c, brandId: b1, sessionHash: null, viewerName: "Usuario 1", body: "hola", phone: null, email: email.toUpperCase(), intent: "contacto", atSecond: 10 });
+  const r = await s.suppressEmail(b1, ` ${email.toUpperCase()} `);
+  assert.deepEqual([r.registros, r.pedidos], [2, 0]); // contacto + mensaje del chat
+  assert.equal((await s.suppressEmail(b1, email)).registros, 0); // ya no queda nada en esa marca
+  assert.equal((await s.suppressEmail(b2, email)).registros, 1); // la otra marca no se tocó
+  await assert.rejects(s.suppressEmail(b1, "no-es-correo"));
+});

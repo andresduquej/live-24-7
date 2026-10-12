@@ -1,8 +1,8 @@
 # Estado
 
-Actualizado: 2026-10-12 (madrugada) · `main` · solo local, sin push · 143/143 pruebas (base aislada, D-53) · build OK
+Actualizado: 2026-10-12 (madrugada) · `main` · solo local, sin push · 146/146 pruebas (base aislada, D-53) · build OK
 
-### Madrugada 12 oct · 143/143
+### Madrugada 12 oct · 146/146
 | Pieza | Estado | Evidencia |
 |---|---|---|
 | A-015c corregida (A15-01 permiso ligado a la cookie `lv_o`; A15-02 confirmación del acceso; A15-03 IPv6) | ✅ auditada en A-016 | `auditorias/A-015/evaluacion.md` |
@@ -10,6 +10,9 @@ Actualizado: 2026-10-12 (madrugada) · `main` · solo local, sin push · 143/143
 | D-66 confirmación del acceso desde la tienda | ✅ | `scratch/sso-http.mts` 25/25; navegador (Chrome) |
 | D-67 supresión pedida a Live → tienda (`/admin/supresion`, migración 18) | ✅ contra el simulador · ⏳ A-017 | `tests/t3.test.ts` 5/5; `scratch/t3-http.mts` 14/14 |
 | A-016 (Codex) | ✅ evaluada y corregida (A16-01, -02 en parte, -03; -04 → P-49) | `auditorias/A-016/evaluacion.md` |
+| D-68 supresión por correo (P-29, migración 19) | ✅ · ⏳ auditoría (A-018) | `tests/t3.test.ts` 7/7; `scratch/p29-http.mts` 13/13 |
+| P-35 texto de autorización del pedido nombra WhatsApp | ✅ campañas nuevas | `tests/experience.test.ts` |
+| P-20 revocación de sesiones | ✅ cerrado (ya hecho por P-23 y A16-01) | — |
 | RESPUESTA-LIVE-3 | ✅ reescrita: responde a RESPUESTA-4 y RESPUESTA-5 · ⏳ Andrés la lee y la pega | `docs/integracion/RESPUESTA-LIVE-3.md` |
 | Entorno | `scratch/arrancar-todo.sh` arranca también el simulador con HMAC (`restart-sim.sh`) | — |
 

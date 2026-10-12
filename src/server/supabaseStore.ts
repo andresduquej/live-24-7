@@ -426,6 +426,13 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
       const r = await json<{ id: string; registros: number; reenvio: boolean }>(res, "supresión");
       return { id: String(r.id), registros: Number(r.registros), reenvio: r.reenvio === true };
     },
+    async suppressEmail(brandId, email) {
+      if (!isId(brandId)) throw new InvalidDataError("marca");
+      const res = await call("rpc/suppress_email", { method: "POST", body: JSON.stringify({ p_brand: brandId, p_email: email }) });
+      if (!res.ok && /^22/.test(String(((await res.clone().json().catch(() => ({}))) as Row).code ?? ""))) throw new InvalidDataError("correo no válido");
+      const r = await json<{ id: string; registros: number; pedidos: number }>(res, "supresión");
+      return { id: String(r.id), registros: Number(r.registros), pedidos: Number(r.pedidos) };
+    },
     async claimSuppressions(limit, leaseSeconds, owner) {
       const rows = await json<Row[]>(
         await call("rpc/suppression_claim", { method: "POST", body: JSON.stringify({ p_limit: limit, p_lease_seconds: leaseSeconds, p_owner: owner }) }),
@@ -458,7 +465,7 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
         "supresiones",
       );
       return rows.map((r) => ({
-        id: String(r.id), brandId: String(r.brand_id), brand: String((r.brands as Row | null)?.name ?? ""), kind: r.kind === "pedido" ? "pedido" as const : "whatsapp" as const,
+        id: String(r.id), brandId: String(r.brand_id), brand: String((r.brands as Row | null)?.name ?? ""), kind: r.kind === "pedido" ? "pedido" as const : r.kind === "correo" ? "correo" as const : "whatsapp" as const,
         subject: r.pedido_live ? String(r.pedido_live) : r.whatsapp ? String(r.whatsapp) : null, localRecords: Number(r.local_records),
         state: String(r.state) as SuppressionState, attempts: Number(r.attempts), lastError: r.last_error ? String(r.last_error) : null,
         storeRequest: r.store_request ? String(r.store_request) : null, storeDeadline: r.store_deadline ? String(r.store_deadline) : null,

@@ -22,7 +22,7 @@ export type BrandLive = { slug: string; nombre: string; estado: string; visitas:
 /** Supresión pedida directamente a Live (T3): historial del panel. `subject` solo mientras falta reenviarla. */
 export type SuppressionState = "local" | "pendiente" | "enviado" | "fallido";
 export type SuppressionRow = {
-  id: string; brandId: string; brand: string; kind: "pedido" | "whatsapp"; subject: string | null; localRecords: number;
+  id: string; brandId: string; brand: string; kind: "pedido" | "whatsapp" | "correo"; subject: string | null; localRecords: number;
   state: SuppressionState; attempts: number; lastError: string | null; storeRequest: string | null; storeDeadline: string | null;
   createdAt: string; sentAt: string | null;
 };
@@ -215,6 +215,9 @@ export interface Store {
   /** Supresión pedida directamente a Live (T3): suprime lo de Live y, si la marca está integrada, deja el reenvío a la
    *  tienda en la misma transacción. Un solo titular: pedido (LV-…) o WhatsApp. Repetida y pendiente → la misma. */
   suppressDirect(brandId: string, orderCode: string | null, phone: string | null): Promise<{ id: string; registros: number; reenvio: boolean }>;
+  /** Supresión por correo (P-29): solo en Live (la tienda no recibe correos); sus pedidos se suprimen y, en marca
+   *  integrada, se reenvían por pedido. */
+  suppressEmail(brandId: string, email: string): Promise<{ id: string; registros: number; pedidos: number }>;
   /** Reenvíos vencidos, con arriendo (solo quien los toma los cierra). */
   claimSuppressions(limit: number, leaseSeconds: number, owner: string): Promise<SuppressionJob[]>;
   finishSuppression(id: string, owner: string, r: SuppressionFinish): Promise<boolean>;

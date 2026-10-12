@@ -15,7 +15,8 @@ const STATE: Record<SuppressionRow["state"], [string, string]> = {
 const MSG: Record<string, [string, string]> = {
   ok: ["Listo: se borraron los datos en Live.", "ok"],
   okt: ["Listo: se borraron los datos en Live y se avisa a la tienda en menos de un minuto.", "ok"],
-  datos: ["Revisa los datos: un pedido (LV-XXXXXXXX) o un WhatsApp colombiano (3XXXXXXXXX), no los dos.", "err"],
+  okc: ["Listo: se borraron los datos en Live. Si la marca vende por la tienda, sus pedidos con ese correo se le reenvían.", "ok"],
+  datos: ["Revisa los datos: un pedido (LV-XXXXXXXX), un WhatsApp colombiano (3XXXXXXXXX) o un correo; solo uno.", "err"],
   confirma: ["Marca la casilla de confirmación.", "err"],
   base: ["No se pudo registrar: la base de datos no respondió. Intenta de nuevo.", "err"],
   reintento: ["Se vuelve a enviar a la tienda en menos de un minuto.", "ok"],
@@ -23,8 +24,9 @@ const MSG: Record<string, [string, string]> = {
 };
 const when = (s: string) => new Date(s).toLocaleString("es-CO", { timeZone: "America/Bogota" });
 /** El dato del titular solo existe mientras falta reenviarlo; se muestra a medias. */
+const LABEL = { pedido: "Pedido", whatsapp: "WhatsApp", correo: "Correo" } as const;
 const masked = (r: SuppressionRow) =>
-  !r.subject ? (r.kind === "pedido" ? "pedido (dato borrado)" : "WhatsApp (dato borrado)") : r.kind === "pedido" ? r.subject : `WhatsApp ${r.subject.slice(0, 3)}•••${r.subject.slice(-3)}`;
+  !r.subject ? `${LABEL[r.kind]} (dato borrado)` : r.kind === "pedido" ? r.subject : `WhatsApp ${r.subject.slice(0, 3)}•••${r.subject.slice(-3)}`;
 
 // Supresión de datos pedida directamente a Live (Ley 1581, T3): Live borra lo suyo y, si la marca vende por la tienda,
 // le reenvía la solicitud. Solo el operador.
@@ -55,7 +57,8 @@ export default async function Supresion({ searchParams }: { searchParams: Promis
       </header>
       <p className="hint">
         Para cuando alguien le pide a Live que borre sus datos (Ley 1581). Live anonimiza sus pedidos y borra sus contactos y mensajes del chat
-        en esa marca. Si la marca vende por la tienda, la solicitud se le reenvía y la tienda la ejecuta dentro del plazo legal.
+        en esa marca. Si la marca vende por la tienda, la solicitud se le reenvía (por pedido o WhatsApp) y la tienda la ejecuta dentro del plazo legal.
+        Escribe un solo dato: el pedido, el WhatsApp o el correo.
       </p>
       {msg && <p className={msg[1]} role={msg[1] === "err" ? "alert" : "status"}>{msg[0]}</p>}
       <form method="post" action="/api/admin/supresion" className="form">
@@ -75,6 +78,10 @@ export default async function Supresion({ searchParams }: { searchParams: Promis
         <label>
           o WhatsApp de la persona
           <input name="whatsapp" placeholder="300 123 4567" inputMode="tel" autoComplete="off" />
+        </label>
+        <label>
+          o su correo (solo en Live: la tienda no recibe correos)
+          <input name="correo" type="email" placeholder="nombre@correo.com" autoComplete="off" />
         </label>
         <label className="check">
           <input type="checkbox" name="confirmo" value="1" required /> La persona lo pidió. Entiendo que no se puede deshacer.
