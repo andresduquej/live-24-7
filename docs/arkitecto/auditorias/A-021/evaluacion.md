@@ -22,7 +22,9 @@
 
 **Verificación (12 oct, 18:50):**
 - `tsc`: 0 errores.
-- Suite: **183/183**, con la limpieza previa de la base de pruebas (`npm pretest`). La primera corrida dio 177/183: el ciclo tomó primero 11 pedidos de pruebas de anoche que se vencieron a la vez, y quedaban 119 envíos y 167 supresiones abiertos de corridas anteriores (L-31).
+- Suite: **183/183** en 23 s. Antes de correr, `npm test` cierra lo que dejaron corridas anteriores: esta vez, 143 envíos y 205 supresiones.
+  - La primera corrida dio 177/183: el ciclo tomó primero 11 pedidos de pruebas de anoche que se vencieron a la vez (L-31).
+  - Un primer arreglo con `pretest` no limpió nada, porque `ignore-scripts=true` lo salta; por eso su 183/183 no cuenta como evidencia.
 - Migraciones 23 y 24: sube-sube-baja-baja-sube en live247 y live247t.
 - Respaldo antes de aplicarlas en live247: `backup-live247-20261012-1839.dump` (15 tablas con datos).
 - Build: OK, y el mensaje de A21-06 está en el build.
