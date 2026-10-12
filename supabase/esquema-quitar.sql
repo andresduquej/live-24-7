@@ -1,6 +1,6 @@
 -- Live 24-7 · quita TODO lo que crea esquema-completo.sql en una base NUEVA (plan de recuperación de P-15).
--- Generado del catálogo tras aplicar esquema-completo.sql (versión 8eac23a). Solo con autorización de Andrés: borra las tablas de Live y sus datos.
--- No toca extensiones ni otros esquemas (auth, storage). Todo en UNA transacción.
+-- Generado por scripts/esquema-real.sh del catálogo tras aplicar esquema-completo.sql (versión f52de1a).
+-- Solo con autorización de Andrés: borra las tablas de Live y sus datos. No toca extensiones ni otros esquemas (auth, storage).
 begin;
 drop table if exists public.admin_login_attempts cascade;
 drop table if exists public.admin_revoked_sessions cascade;
@@ -38,6 +38,7 @@ drop function if exists public.orders_touch() cascade;
 drop function if exists public.outbox_claim(p_limit integer, p_lease_seconds integer, p_owner uuid) cascade;
 drop function if exists public.outbox_fence(p_order uuid, p_owner uuid, p_lease_seconds integer) cascade;
 drop function if exists public.outbox_freeze(p_order uuid, p_owner uuid, p_body jsonb) cascade;
+drop function if exists public.outbox_retry(p_order uuid) cascade;
 drop function if exists public.purge_old_data() cascade;
 drop function if exists public.ref_visit(p_ref text) cascade;
 drop function if exists public.save_campaign(p jsonb) cascade;

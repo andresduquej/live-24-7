@@ -84,13 +84,13 @@ test("memoria: pedido idempotente, paginación y estado", async () => {
   const s = createMemoryStore();
   const c = (await s.getPublishedCampaign("demo-bebes"))!;
   const base = {
-    code: "LV-1", campaignId: c.id, brandId: c.brandId, priceCop: 1, producto: "k", nombres: "Ana P",
+    code: "LV-00000001", campaignId: c.id, brandId: c.brandId, priceCop: 1, producto: "k", nombres: "Ana P",
     telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
   };
   const a = await s.createOrder({ ...base, requestId: "r1" });
   const b = await s.createOrder({ ...base, requestId: "r1" });
   assert.equal(a.created && !b.created && a.order.id === b.order.id, true);
-  await s.createOrder({ ...base, requestId: "r2", code: "LV-2" });
+  await s.createOrder({ ...base, requestId: "r2", code: "LV-00000002" });
   assert.equal((await s.listOrders(1, 1)).items.length, 1);
   assert.equal((await s.listOrders(1, 1)).total, 2);
   assert.equal(await s.setOrderStatus(a.order.id, "entregado"), true);

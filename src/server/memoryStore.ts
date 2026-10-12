@@ -108,6 +108,8 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       } satisfies StoredCampaign;
     },
     async createOrder(order: NewOrder) {
+      // A20-03: como la base (orders_code_canonico): solo el código que Live emite.
+      if (!/^LV-[0-9A-F]{8}$/.test(order.code)) throw new InvalidDataError("código de pedido no válido");
       const existing = orders.find((o) => o.requestId === order.requestId);
       if (existing) return { order: existing, created: false };
       const quantity = order.quantity ?? 1, discountCop = order.discountCop ?? 0, extrasCop = order.extrasCop ?? 0;
@@ -237,8 +239,10 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     async retryOutbox(orderId) {
       const ord = orders.find((x) => x.id === orderId);
       if (!ord || ord.suppressedAt || !["sin_enviar", "por_revisar", "config", "pendiente_envio"].includes(ord.storeState ?? "")) return false;
+      const cur = outbox.get(orderId);
+      if (cur && (cur.lockedUntil ?? 0) > Date.now()) return false; // A20-05: envío en curso (arriendo vigente) → no se toca
       const now = new Date().toISOString();
-      const o = outbox.get(orderId) ?? { orderId, brandId: ord.brandId, body: null, attempts: 0, createdAt: now, nextAt: 0 };
+      const o = cur ?? { orderId, brandId: ord.brandId, body: null, attempts: 0, createdAt: now, nextAt: 0 };
       outbox.set(orderId, Object.assign(o, { done: false, nextAt: Date.now(), attempts: 0, retryFrom: now, lockedUntil: undefined, owner: undefined }));
       await this.updateStoreFields(orderId, { storeState: "pendiente_envio", storeError: null });
       return true;
@@ -331,7 +335,18 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       if (phone !== null && !/^(57)?3\d{9}$/.test(phone.replace(/\D/g, ""))) throw new InvalidDataError("whatsapp no válido");
       if (!(await this.useNonce(sigHash, ttl))) return null;
       try {
-        return await this.suppressSubject(brandId, orderCode, phone);
+        // A20-02: por pedido, Live suprime a todo el titular (mismo celular): los OTROS pedidos se le reenvían a la tienda.
+        const open = (o: (typeof orders)[number]) => o.brandId === brandId && !(o as { suppressed?: boolean }).suppressed;
+        const holder = orderCode ? orders.find((o) => open(o) && o.code === orderCode)?.telefono.slice(-10) : undefined;
+        const more = holder
+          ? orders.filter((o) => open(o) && o.code !== orderCode && o.telefono.slice(-10) === holder && /^LV-[0-9A-F]{8}$/.test(o.code)).map((o) => o.code)
+          : [];
+        const n = await this.suppressSubject(brandId, orderCode, phone);
+        if (brandKeys.has(brandId)) {
+          const name = drafts.find((d) => d.brand.id === brandId)?.brand.name ?? "";
+          for (const c of more) enqueueSuppression(brandId, name, "pedido", c, 0);
+        }
+        return n;
       } catch (e) {
         nonces.delete(sigHash); // A18-05: como la transacción de la base, si falla la firma no queda gastada
         throw e;

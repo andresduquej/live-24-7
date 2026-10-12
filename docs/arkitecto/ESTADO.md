@@ -1,10 +1,12 @@
 # Estado
 
-Actualizado: 2026-10-12 (09:40) · `main` · en GitHub (privado `andresduquej/live-24-7`, D-74) · 174/174 pruebas (base aislada, D-53) · build OK
+Actualizado: 2026-10-12 (10:10) · `main` · en GitHub (privado `andresduquej/live-24-7`, D-74) · 180/180 pruebas (base aislada, D-53) · build OK
 
-### 12 oct 09:40 · 174/174
+### 12 oct 09:40 · 174/174 → 10:10 · 180/180
 | Pieza | Estado | Evidencia |
 |---|---|---|
+| A-020 (Codex) | ✅ evaluada: A20-02, -03, -05 corregidos (D-77, migración 23); -01 residual (P-54); -04 → P-55; -06 rechazado · ⏳ A-021 | `auditorias/A-020/evaluacion.md`; 6 pruebas nuevas; HTTP 41/41 |
+| Base real (P-15) | ⏳ `esquema-completo.sql` regenerado con 24 migraciones y probado (`scripts/esquema-real.sh`); Supabase real sigue vacío | GUIA-ACTIVAR-BD.md |
 | Push a GitHub (D-74) | ✅ `main` sin forzar | `git ls-remote origin` = `HEAD` |
 | A-019 (Codex) | ✅ evaluada y corregida: 5/5 aceptados (A19-03 en parte → D-73, P-54), migración 22 · ⏳ A-020 | `auditorias/A-019/evaluacion.md`; 9 pruebas nuevas; HTTP a17 5/5, t3 14/14, p29 13/13 |
 | Hostinger (P-53) | ✅ viable · D-75/D-76: rama `produccion` creada (`8eac23a`), `live24-7.andresduquelabs.com`, dominios de marca aplazados · ⏳ base real: esquema listo y probado, falta correrlo (P-15) | P-53 · P-15 · `scratch/hostinger-sim` |

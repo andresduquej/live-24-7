@@ -102,7 +102,7 @@ test("de punta a punta: mensaje con número → autoriza → Botcake recibe el e
     // Visita y compra por el enlace → conversión visible
     assert.equal(await s.markRefVisit(ref), true);
     await s.createOrder({
-      requestId: randomUUID(), code: "LV-R" + randomUUID().slice(0, 6).toUpperCase(), campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name,
+      requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase(), campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name,
       nombres: "Ana", telefono: tel, departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
       consent: { text: "Autorizo el tratamiento de mis datos (prueba)", version: "0123456789ab", at: new Date().toISOString() }, refCode: ref,
     });
@@ -115,7 +115,7 @@ test("de punta a punta: mensaje con número → autoriza → Botcake recibe el e
     const id2 = await s.createChatMessage({ campaignId: c.id, brandId: c.brandId, sessionHash: null, viewerName: "Usuario 9", body: tel2, ...analyzeChat(tel2), atSecond: 1 });
     await s.chatLeadUpsert(id2, "Autorizo a la marca a escribirme por WhatsApp (prueba)", newRefCode(), "contacto", new Date(Date.now() - 1000));
     await s.createOrder({
-      requestId: randomUUID(), code: "LV-S" + randomUUID().slice(0, 6).toUpperCase(), campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name,
+      requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase(), campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name,
       nombres: "Beto", telefono: tel2, departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
       consent: { text: "Autorizo el tratamiento de mis datos (prueba)", version: "0123456789ab", at: new Date().toISOString() },
     });

@@ -63,7 +63,7 @@ test("código repetido → CodeConflictError (H-17)", opts, async () => {
     campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez",
     telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", consent: CONSENT,
   };
-  const code = "LV-T" + randomUUID().slice(0, 6).toUpperCase();
+  const code = "LV-" + randomUUID().slice(0, 8).toUpperCase();
   await s.createOrder({ ...base, requestId: randomUUID(), code });
   await assert.rejects(s.createOrder({ ...base, requestId: randomUUID(), code }), CodeConflictError);
 });
@@ -93,7 +93,7 @@ test("cambio de estado queda en el historial y actualiza updated_at (H-09/H-21)"
   const s = createSupabaseStore({ restUrl: url!, key: "local" });
   const c = (await s.getPublishedCampaign("demo-bebes"))!;
   const { order } = await s.createOrder({
-    requestId: randomUUID(), code: "LV-H" + randomUUID().slice(0, 6).toUpperCase(), campaignId: c.id, brandId: c.brandId,
+    requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase(), campaignId: c.id, brandId: c.brandId,
     priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia",
     municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", consent: CONSENT,
   });
@@ -116,10 +116,10 @@ test("purge_old_data anonimiza también pedidos abiertos viejos (A-003 A3-04) y 
   const out = sql(`
     begin;
     insert into orders (code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, request_id, created_at, consent_text, consent_version, consent_at)
-    select 'PURGEA3', c.id, c.brand_id, 'x', 1000, 'Ana Real', '3001234567', 'Valle del Cauca', 'Cali', 'Calle 1', gen_random_uuid(), now() - interval '800 days', 'Autorizo el tratamiento de mis datos', '0123456789ab', now()
+    select 'LV-00A3A3A3', c.id, c.brand_id, 'x', 1000, 'Ana Real', '3001234567', 'Valle del Cauca', 'Cali', 'Calle 1', gen_random_uuid(), now() - interval '800 days', 'Autorizo el tratamiento de mis datos', '0123456789ab', now()
       from campaigns c limit 1;
     select purge_old_data() is not null;
-    select nombres || '|' || status from orders where code = 'PURGEA3';
+    select nombres || '|' || status from orders where code = 'LV-00A3A3A3';
     rollback;`);
   assert.match(out, /anonimizado\|cancelado/);
   assert.throws(() => sql("select allow_submit('x', 1, -100);"));
@@ -218,7 +218,7 @@ test("pack: pedido con paquete y variantes; la base rechaza totales incoherentes
   const s = createSupabaseStore({ restUrl: url!, key: "local" });
   const c = (await s.getPublishedCampaign("demo-bebes"))!;
   const base = {
-    code: "LV-PK" + Date.now().toString(36).toUpperCase(), campaignId: c.id, brandId: c.brandId, producto: "Camiseta", priceCop: 23000,
+    code: "LV-" + randomUUID().slice(0, 8).toUpperCase(), campaignId: c.id, brandId: c.brandId, producto: "Camiseta", priceCop: 23000,
     nombres: "Ana Pérez", telefono: "3001234567", departamento: "Antioquia", municipio: "Medellín", direccion: "Cra 1 # 2-3", complemento: "", correo: "", consent: CONSENT,
   };
   const items = [{ size: "SM", color: "Negro" }, { size: "LXL", color: "Blanco" }, { size: "SM", color: "Blanco" }];
@@ -233,7 +233,7 @@ test("A-009: la base rechaza variantes basura y descuentos fuera de paquete", op
   const { execFileSync } = await import("node:child_process");
   const sql = (q: string) => execFileSync("docker", ["exec", "-i", process.env.TEST_PG_CONTAINER ?? "live247-pg", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], { input: q, stdio: "pipe" }).toString().trim();
   const ins = (cols: string) => `begin; insert into orders (request_id, code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, consent_text, consent_version, consent_at, ${cols.split("|")[0]})
-    select gen_random_uuid(), 'LV-A9'||floor(random()*1e9)::text, c.id, c.brand_id, 'x', 23000, 'Ana Pérez', '3001234567', 'Antioquia', 'Medellín', 'Cra 1 # 2-3', 'Autorizo el tratamiento de mis datos', '0123456789ab', now(), ${cols.split("|")[1]} from campaigns c limit 1; rollback;`;
+    select gen_random_uuid(), 'LV-' || upper(substr(md5(random()::text), 1, 8)), c.id, c.brand_id, 'x', 23000, 'Ana Pérez', '3001234567', 'Antioquia', 'Medellín', 'Cra 1 # 2-3', 'Autorizo el tratamiento de mis datos', '0123456789ab', now(), ${cols.split("|")[1]} from campaigns c limit 1; rollback;`;
   assert.throws(() => sql(ins(`quantity, items|3, '[1, "=HYPERLINK(1)", {}]'`)));
   assert.throws(() => sql(ins(`quantity, items, discount_cop|3, '[]', 69000`)));       // total 0: nunca gratis
   assert.throws(() => sql(ins(`quantity, discount_cop|1, 1000`)));                     // descuento sin paquete
@@ -248,8 +248,8 @@ test("C-1: la base exige la autorización de datos en pedidos nuevos", opts, asy
     campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567",
     departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "",
   };
-  await assert.rejects(s.createOrder({ ...base, requestId: randomUUID(), code: "LV-C" + randomUUID().slice(0, 6) }));
-  const { order } = await s.createOrder({ ...base, requestId: randomUUID(), code: "LV-D" + randomUUID().slice(0, 6), consent: CONSENT });
+  await assert.rejects(s.createOrder({ ...base, requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase() }));
+  const { order } = await s.createOrder({ ...base, requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase(), consent: CONSENT });
   assert.ok(order.id);
 });
 
@@ -259,7 +259,7 @@ test("U-1: upsell se suma al mismo pedido una sola vez y la conversión se recla
   const { order } = await s.createOrder({
     campaignId: c.id, brandId: c.brandId, priceCop: 99900, producto: c.product.name, nombres: "Ana Pérez", telefono: "3001234567",
     departamento: "Antioquia", municipio: "Medellín", direccion: "Calle 1", complemento: "", correo: "", consent: CONSENT,
-    requestId: randomUUID(), code: "LV-U" + randomUUID().slice(0, 6),
+    requestId: randomUUID(), code: "LV-" + randomUUID().slice(0, 8).toUpperCase(),
   });
   assert.equal(await s.addUpsell(order.id, "Collar", 12900, 600), 99900 + 12900);
   assert.equal(await s.addUpsell(order.id, "Collar", 12900, 600), null);

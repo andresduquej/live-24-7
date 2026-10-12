@@ -328,21 +328,9 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     },
     async retryOutbox(orderId) {
       if (!isId(orderId)) return false;
-      const now = new Date().toISOString();
-      const o = (await json<Row[]>(await call(`orders?id=eq.${orderId}&deleted_at=is.null&select=brand_id,store_state,suppressed_at`), "pedido"))[0];
-      if (!o || o.suppressed_at || !["sin_enviar", "por_revisar", "config", "pendiente_envio"].includes(String(o.store_state))) return false;
-      // Cerrado → se reabre con plazo nuevo; en espera → sale ya; sin fila → se crea.
-      let rows = await json<Row[]>(await call(`store_outbox?order_id=eq.${orderId}`, {
-        method: "PATCH", body: JSON.stringify({ done_at: null, next_at: now, attempts: 0, last_error: null, retry_from: now, locked_until: null, locked_by: null }),
-        prefer: "return=representation",
-      }), "reintentar");
-      if (!rows.length) {
-        rows = await json<Row[]>(await call("store_outbox", {
-          method: "POST", body: JSON.stringify({ order_id: orderId, brand_id: o.brand_id, next_at: now, retry_from: now }), prefer: "return=representation",
-        }), "crear envío");
-      }
-      if (rows.length) await this.updateStoreFields(orderId, { storeState: "pendiente_envio", storeError: null });
-      return rows.length > 0;
+      // A20-05: en la base y con su reloj (outbox_retry): un envío en curso (arriendo vigente) no se toca.
+      const res = await call("rpc/outbox_retry", { method: "POST", body: JSON.stringify({ p_order: orderId }) });
+      return (await json<boolean>(res, "reintentar")) === true;
     },
     async updateStoreFields(orderId, f) {
       if (!isId(orderId)) throw new StoreError("id no válido");
