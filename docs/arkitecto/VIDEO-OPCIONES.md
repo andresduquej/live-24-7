@@ -51,3 +51,8 @@ Subir el mismo video a Mux, Bunny y Cloudflare Stream; compararlos con YouTube e
 | Pausas por carga (rebuffering) | < 1 % del tiempo visto |
 | Peso de la página antes del video | < 300 KB |
 | Comparación | Mejor que YouTube en las tres |
+
+## Backblaze B2 + Cloudflare CDN (consultado 2026-10-11)
+- **B2:** desde USD 6,95/TB/mes; egreso gratis hasta 3× lo almacenado; transacciones gratis (backblaze.com/cloud-storage/pricing). Precio del egreso por encima de 3×: no verificado.
+- **Cloudflare CDN gratis delante de video: NO permitido.** Términos específicos (actualizados 28 sep 2026): salvo clientes Enterprise, para servir video por la CDN hay que usar servicios pagos (Developer Platform, Images, Stream); Cloudflare puede limitar o desactivar el servicio si se usa sin ellos.
+- **Conclusión:** B2 sirve como almacenamiento/respaldo de los videos originales. Para entregar video: YouTube (actual, gratis), Mux, o Cloudflare Stream (USD 5 por 1.000 min almacenados + USD 1 por 1.000 min entregados). B2 sirviendo directo es posible mientras el tráfico quede dentro de 3× lo almacenado, pero sin CDN y sin streaming adaptativo (HLS habría que generarlo aparte).
