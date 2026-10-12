@@ -1,6 +1,24 @@
 # Estado
 
-Actualizado: 2026-10-10 (noche)
+Actualizado: 2026-10-11 (noche) · `main@e25865a` · solo local, sin push · 102/102 pruebas (base aislada, D-53) · build 16/16
+
+| Área | Estado |
+|---|---|
+| Live (video YouTube/Mux, chat simulado, espectadores 120–480, corazones, doble toque, sin pausa ni zoom, botón WhatsApp) | ✅ D-32..D-35, D-47, D-51 |
+| Checkout contra entrega (por pasos / compacto, 5 plantillas, packs, tallas con recargo, upsell 1 clic, gracias en ventana) | ✅ D-42..D-46 · flujo «compacto» y plantillas ≠ Live sin ver en navegador |
+| Envío incluido en el live · zonas de envío por campaña | ✅ D-54, D-55 (San Andrés y Leticia apagados en `yt-andres` como prueba) |
+| Píxeles + API de servidor (Meta, TikTok, GA4) | ✅ código · ⏳ sin probar con cuentas reales |
+| Panel (pedidos, campañas, métricas, chat) | ✅ código · ⏳ no revisado en pantalla (contraseña no está en el baúl) |
+| Integración Live → tienda (outbox, firma, supresión, guía de vuelta) | ✅ contra simulador · A-010 corregida · ⏳ tienda real (T1..T4) |
+| Chat → panel + seguimiento Botcake | ✅ con Botcake simulado · A-011 corregida · ⛔ Botcake real (P-38) |
+| Respuesta a la tienda | ✅ RESPUESTA-LIVE-2 enviada por Andrés · ⏳ confirmar N1 zonas / N2 catálogo de upsell (P-45) |
+| Despliegue | ⛔ Supabase real sin migraciones 3–12 (P-15) · Vercel sin autorizar (P-22) · Mux 401 · Dropi 401 |
+
+**Decisiones de Andrés pendientes:** precio del collar $12.900 vs $25.000 (P-44, desaparece si la tienda acepta N2) · doble opt-in por WhatsApp (P-42) · retención del chat 180 días y aviso de privacidad (P-39) · Botcake: ID de flujo, página y token (P-38).
+
+---
+
+## Histórico (2026-10-10)
 
 | Área | Estado |
 |---|---|
