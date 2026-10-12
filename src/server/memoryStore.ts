@@ -60,6 +60,21 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   const outbox = new Map<string, Out>();
   const brandKeys = new Map<string, string>();
   const suppressions: (SuppressionRow & { nextAt: number; lockedUntil: number; lockedBy: string | null; retryFrom: string | null })[] = [];
+  /** A17-05/A18-04: un reenvío por titular mientras su dato sigue guardado (pendiente o fallido; el fallido se reabre). */
+  function enqueueSuppression(brandId: string, brand: string, kind: "pedido" | "whatsapp", subject: string, n: number): string {
+    const prev = suppressions.find((s) => s.brandId === brandId && s.kind === kind && s.subject === subject && (s.state === "pendiente" || s.state === "fallido"));
+    if (prev) {
+      prev.localRecords += n;
+      if (prev.state === "fallido") Object.assign(prev, { state: "pendiente", nextAt: Date.now(), retryFrom: new Date().toISOString(), lastError: null, lockedUntil: 0, lockedBy: null });
+      return prev.id;
+    }
+    const id = randomUUID();
+    suppressions.unshift({
+      id, brandId, brand, kind, subject, localRecords: n, state: "pendiente", attempts: 0, lastError: null, storeRequest: null, storeDeadline: null,
+      createdAt: new Date().toISOString(), sentAt: null, nextAt: Date.now(), lockedUntil: 0, lockedBy: null, retryFrom: null,
+    });
+    return id;
+  }
   const nonces = new Set<string>();
   type ChatM = import("./types.ts").NewChatMessage & { id: string; createdAt: string; leadId: string | null };
   const chat: ChatM[] = [];
@@ -198,9 +213,13 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     },
     async freezeOutboxBody(orderId, body, owner) {
       const o = outbox.get(orderId);
-      if (!o || o.owner !== owner) return null;
+      if (!o || o.done || o.owner !== owner) return null; // A18-01: cerrado por una supresión → no se vuelve a guardar
       if (!o.body) o.body = body;
       return o.body;
+    },
+    async outboxStillMine(orderId, owner) {
+      const o = outbox.get(orderId);
+      return Boolean(o && !o.done && o.owner === owner);
     },
     async finishOutbox(orderId, r, owner) {
       const o = outbox.get(orderId);
@@ -302,8 +321,16 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
     },
     async suppressSigned(sigHash, ttl, brandId, orderCode, phone) {
       if ((orderCode === null) === (phone === null)) throw new InvalidDataError("un titular: pedido o whatsapp"); // A17-01
+      // A18-02: el titular con la forma que Live emite, antes de gastar la firma.
+      if (orderCode !== null && !/^LV-[0-9A-F]{8}$/.test(orderCode)) throw new InvalidDataError("pedido no válido");
+      if (phone !== null && !/^(57)?3\d{9}$/.test(phone.replace(/\D/g, ""))) throw new InvalidDataError("whatsapp no válido");
       if (!(await this.useNonce(sigHash, ttl))) return null;
-      return this.suppressSubject(brandId, orderCode, phone);
+      try {
+        return await this.suppressSubject(brandId, orderCode, phone);
+      } catch (e) {
+        nonces.delete(sigHash); // A18-05: como la transacción de la base, si falla la firma no queda gastada
+        throw e;
+      }
     },
     async suppressSubject(brandId, orderCode, phone) {
       let v = phone ? phone.replace(/\D/g, "").slice(-10) : null;
@@ -318,7 +345,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
             suppressedAt: new Date().toISOString(), storeGuide: null, storeTrackingUrl: null,
             ...(o.storeState === "pendiente_envio" || o.storeState === "config" ? { storeState: "por_revisar" as const, storeError: "Datos suprimidos antes de enviar" } : {}) });
           const ob = outbox.get(o.id);
-          if (ob) Object.assign(ob, { body: null, done: true });
+          if (ob) Object.assign(ob, { body: null, done: true, owner: undefined, lockedUntil: undefined }); // A18-01: también se quita el arriendo
           n++;
         }
       }
@@ -339,25 +366,27 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       if (v !== null && !/^3\d{9}$/.test(v)) throw new InvalidDataError("whatsapp no válido");
       const kind = orderCode ? ("pedido" as const) : ("whatsapp" as const);
       const subject = (orderCode ?? v)!;
+      // A18-04: suppressSubject suprime también los otros pedidos del mismo titular (mismo celular): se anotan antes para
+      // reenviarlos uno por uno (lo que Live suprime es lo que la tienda recibe).
+      const open = (o: (typeof orders)[number]) => o.brandId === brandId && !(o as { suppressed?: boolean }).suppressed;
+      const holder = orderCode ? orders.find((o) => open(o) && o.code === orderCode)?.telefono.slice(-10) : undefined;
+      const more = holder
+        ? orders.filter((o) => open(o) && o.code !== orderCode && o.telefono.slice(-10) === holder && /^LV-[0-9A-F]{8}$/.test(o.code)).map((o) => o.code)
+        : [];
       const n = await this.suppressSubject(brandId, orderCode, v);
-      const integrated = brandKeys.has(brandId);
       const brand = drafts.find((d) => d.brand.id === brandId)?.brand.name ?? "";
-      if (integrated) {
-        // A17-05: la misma persona con el dato aún guardado (pendiente o fallida): se suma y la fallida se reabre.
-        const prev = suppressions.find((s) => s.brandId === brandId && s.kind === kind && s.subject === subject && (s.state === "pendiente" || s.state === "fallido"));
-        if (prev) {
-          prev.localRecords += n;
-          if (prev.state === "fallido") Object.assign(prev, { state: "pendiente", nextAt: Date.now(), retryFrom: new Date().toISOString(), lastError: null });
-          return { id: prev.id, registros: n, reenvio: true };
-        }
+      if (brandKeys.has(brandId)) {
+        const id = enqueueSuppression(brandId, brand, kind, subject, n);
+        for (const c of more) enqueueSuppression(brandId, brand, "pedido", c, 0);
+        return { id, registros: n, reenvio: true };
       }
       const id = randomUUID();
       suppressions.unshift({
-        id, brandId, brand, kind, subject: integrated ? subject : null, localRecords: n, state: integrated ? "pendiente" : "local",
+        id, brandId, brand, kind, subject: null, localRecords: n, state: "local",
         attempts: 0, lastError: null, storeRequest: null, storeDeadline: null, createdAt: new Date().toISOString(), sentAt: null,
         nextAt: Date.now(), lockedUntil: 0, lockedBy: null, retryFrom: null,
       });
-      return { id, registros: n, reenvio: integrated };
+      return { id, registros: n, reenvio: false };
     },
     async suppressEmail(brandId, email) {
       const e = email.trim().toLowerCase();

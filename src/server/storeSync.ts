@@ -58,6 +58,11 @@ export async function processOutbox(store: Store, opts: Opts = {}): Promise<numb
       const wait = (lastSend.get(cfg.key) ?? 0) + (opts.paceMs ?? 1000) - Date.now();
       if (wait > 0) await sleep(wait);
       lastSend.set(cfg.key, Date.now());
+      // A18-01: barrera justo antes de enviar. Si una supresión cerró este envío (o el arriendo ya no es nuestro), no sale.
+      if (!(await store.outboxStillMine(row.orderId, owner))) {
+        log(`envío ${row.orderId.slice(0, 8)} cerrado antes de salir (supresión o arriendo vencido)`); // sin datos personales
+        continue;
+      }
       const attempts = row.attempts + 1;
       const r = await postOrder(cfg, ctx.order.requestId, body, opts.fetch);
       switch (r.kind) {
@@ -166,8 +171,13 @@ export async function processSuppressions(store: Store, opts: Opts = {}): Promis
   for (const row of rows) {
     const finish = (r: SuppressionFinish) => store.finishSuppression(row.id, owner, r);
     const attempts = row.attempts + 1;
-    const giveUp = () => now() - Date.parse(row.retryFrom ?? row.createdAt) > GIVE_UP_MS;
+    // A18-03: el plazo es «hasta 72 h»: a las 72 h justas ya no se envía (antes de cualquier intento).
+    const giveUp = () => now() - Date.parse(row.retryFrom ?? row.createdAt) >= GIVE_UP_MS;
     try {
+      if (giveUp()) {
+        await finish({ state: "fallido", attempts: row.attempts, error: "72 h sin que la tienda la recibiera: revisa y usa «Reintentar»" });
+        continue;
+      }
       const cfg = tiendaConfig(row.storeKey, opts.env);
       const hmac = tiendaHmac(row.storeKey, opts.env);
       const subject = row.pedidoLive ? { pedidoLive: row.pedidoLive } : row.whatsapp ? { whatsapp: row.whatsapp } : null;

@@ -46,4 +46,4 @@
 | P-49 | ✅ El editor muestra en solo lectura, en «Zonas de envío», las zonas sin envío de la tienda (o «La tienda no respondió» / «envía a todo el país»); el operador y el editor de esa marca. ⏳ auditoría en A-019. | A-016 | — |
 | P-50 | Andrés: generar el secreto del acceso desde la tienda (`openssl rand -hex 32`) y ponerlo como `TIENDA_SSO_<CLAVE>` en el `.env` de Live y como `LIVE_SSO_SECRETO` en el de la tienda (mismo valor; nunca en el chat). | D-65 | Andrés |
 | P-51 | Andrés: aprobar por escrito la regla propuesta por la tienda: quien sirve una ruta es dueño de su formato y nadie cambia el formato de una ruta publicada sin tu acuerdo («alto al cruce» de RESPUESTA-5 y R6 §1). Recomendado: aprobarla. Live ya la aplica; ver `RESPUESTA-LIVE-4` §1. | RESPUESTA-6 | Andrés |
-| P-52 | Auditoría A-018 (en curso): D-68 (migraciones 19 y 20), correcciones de A-017 y R6 §2. Después, A-019: correcciones de A-018 + P-49. | A-017 | Arkitecto |
+| P-52 | ✅ A-018 evaluada y corregida (5/5 aceptados, D-71, migración 21). ⏳ **A-019**: correcciones de A-018 + P-49. La tienda debe responder cómo trata `pedidoLive` (`RESPUESTA-LIVE-4` §4.2). | A-017 | Arkitecto |

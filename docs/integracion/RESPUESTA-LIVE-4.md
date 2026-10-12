@@ -12,9 +12,9 @@
 |---|---|---|
 | Acceso sin contraseña (R6 §2) | La pantalla de confirmación usa `Referrer-Policy: same-origin` y ya no depende de la cabecera global. Gracias por el aviso. | Nada. |
 | Supresión Live → tienda (su ruta, R5 §4) | Live solo da la solicitud por recibida con un **`202`** que traiga `ok: true`, `estado: "pendiente"`, `solicitud` y `plazo` (AAAA-MM-DD). Cualquier otro 2xx lo trata como temporal: reintenta y, a las 72 h, queda «fallida» en el panel de Live sin borrar el dato. | Nada, si responden como documentaron. |
-| Supresión Live → tienda, por correo | Si la persona solo da su correo, Live suprime lo suyo y les envía **una solicitud por cada pedido de Live con ese correo** (`pedidoLive`). | Nada: el correo nunca se envía. |
+| Supresión Live → tienda, por pedido o por correo | Live suprime a la persona completa: el pedido y los demás de su mismo celular, que ya era la regla de A5. Les envía **una solicitud por cada uno de esos pedidos** (`pedidoLive`), sin repetir los que ya están en cola. Si la persona solo da su correo, Live parte de sus pedidos con ese correo. | Nada de formato. Pueden llegarles varias solicitudes de la misma persona, una por pedido. El correo nunca se envía. |
 | Supresión Live → tienda, lo que queda en Live | Tras su `202`, Live no guarda ni el dato ni un hash de la persona. Solo queda la fecha, la marca, el tipo, el conteo y su `solicitud` y `plazo`. | Nada. |
-| Supresión tienda → Live (`POST /api/integracion/tienda/supresion`, ruta de Live, mismo formato) | Validación más estricta: el cuerpo trae **un solo** titular, `pedidoLive` **o** `whatsapp` (10 dígitos, o 57 + 10), con un valor válido. Si trae los dos, o uno no válido, responde `422 datos` y la firma no se gasta. | Si alguna vez enviaban los dos para la misma persona, ahora son dos solicitudes. |
+| Supresión tienda → Live (`POST /api/integracion/tienda/supresion`, ruta de Live, mismo formato) | Validación más estricta. El cuerpo trae **un solo** titular, `pedidoLive` **o** `whatsapp` (10 dígitos, o 57 + 10), y con un valor válido: `pedidoLive` debe tener la forma que Live emite, `LV-` + 8 hexadecimales (se aceptan minúsculas). Si trae los dos o uno no válido, responde `422 datos` y la firma no se gasta. | Si alguna vez enviaban los dos para la misma persona, ahora son dos solicitudes. Los códigos que les dio Live siempre tienen esa forma. |
 
 ## 3. Notas recibidas (R6 §3)
 - ✅ Que no pidan más de 92 días ni fechas invertidas: Live ya respondía 422 en esos casos.
@@ -22,4 +22,5 @@
 - ✅ `exp` a 100 s: entra en los 125 s de Live.
 
 ## 4. Pendiente con ustedes
-**Prueba conjunta en staging** (su P69): acceso sin contraseña (formulario → confirmación → editor), supresión en los dos sentidos, N1, N2, resumen y dominio.
+1. **Prueba conjunta en staging** (su P69): acceso sin contraseña (formulario → confirmación → editor), supresión en los dos sentidos, N1, N2, resumen y dominio.
+2. **Pregunta:** cuando reciben `{"pedidoLive": …}`, ¿suprimen solo ese pedido o a toda la persona? Live les envía cada pedido que suprimió, así que con cualquiera de las dos queda cubierto. Solo queremos saber si les pueden llegar solicitudes repetidas de la misma persona.

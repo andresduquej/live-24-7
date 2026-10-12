@@ -208,8 +208,10 @@ test("A17-02: solo un 202 con la forma del contrato cuenta como recibida; cualqu
   assert.equal(await kind(202, { ...full, plazo: "pronto" }), "temporal");
 });
 
-test("A17-06: pasadas 72 h, un 409 repetido o un error interno dejan la solicitud «fallida» (no se reintenta sin fin)", async () => {
-  const old = new Date(Date.now() - 73 * 3_600_000).toISOString();
+test("A17-06: si las 72 h se cumplen durante el intento, un 409 repetido o un error interno la dejan «fallida» (no se reintenta sin fin)", async () => {
+  // Desde A18-03, una solicitud que ya tiene 72 h ni se intenta; aquí el plazo se cumple DURANTE el intento.
+  const T0 = Date.now();
+  const old = new Date(T0 - 72 * 3_600_000 + 60_000).toISOString(); // 71 h 59 min al tomarla
   const job = { id: randomUUID(), brandId: randomUUID(), storeKey: "a17", pedidoLive: "LV-0A1B2C3D", whatsapp: null, attempts: 9, createdAt: old, retryFrom: null };
   const env = { TIENDA_URL: "http://api:3000", TIENDA_TOKEN_A17: "tok", TIENDA_HMAC_A17: HMAC };
   const run = async (f: typeof fetch, failFirstFinish = false) => {
@@ -218,7 +220,9 @@ test("A17-06: pasadas 72 h, un 409 repetido o un error interno dejan la solicitu
       claimSuppressions: async () => [job],
       finishSuppression: async (_id: string, _o: string, r: { state: string }) => { fin.push(r.state); if (failFirstFinish && fin.length === 1) throw new Error("base caída"); return true; },
     };
-    await processSuppressions(store as never, { env, fetch: f, log: () => {} });
+    let calls = 0;
+    const now = () => (calls++ === 0 ? T0 : T0 + 120_000); // la primera lectura (antes de enviar) es antes del plazo
+    await processSuppressions(store as never, { env, fetch: f, now, log: () => {} });
     return fin;
   };
   const r409 = (async () => new Response(JSON.stringify({ error: "firma_repetida" }), { status: 409 })) as unknown as typeof fetch;
@@ -294,4 +298,28 @@ test("A17-05 (memoria): la misma persona no se duplica mientras su dato sigue gu
   assert.equal(again.id, a.id);
   const rows = (await m.listSuppressions(50)).filter((r) => r.brandId === b);
   assert.deepEqual(rows.map((r) => r.state), ["pendiente"]);
+});
+
+test("A18-03: a las 72 h justas ya no se envía a la tienda: queda «fallida» sin otro intento", async () => {
+  const T0 = Date.parse("2026-10-15T12:00:00.000Z");
+  const job = { id: randomUUID(), brandId: randomUUID(), storeKey: "a18", pedidoLive: "LV-0A1B2C3D", whatsapp: null, attempts: 7, createdAt: new Date(T0 - 72 * 3_600_000).toISOString(), retryFrom: null };
+  const env = { TIENDA_URL: "http://api:3000", TIENDA_TOKEN_A18: "tok", TIENDA_HMAC_A18: HMAC };
+  const fin: string[] = [];
+  let posts = 0;
+  const store = { claimSuppressions: async () => [job], finishSuppression: async (_i: string, _o: string, r: { state: string }) => (fin.push(r.state), true) };
+  const f = (async () => (posts++, new Response(JSON.stringify({ ok: true, solicitud: "SUP-1", estado: "pendiente", plazo: "2026-11-02" }), { status: 202 }))) as unknown as typeof fetch;
+  await processSuppressions(store as never, { env, fetch: f, now: () => T0, log: () => {} });
+  assert.equal(posts, 0);
+  assert.deepEqual(fin, ["fallido"]);
+});
+
+test("A18-05 (memoria): si la supresión firmada falla, la firma no queda gastada (como la transacción de la base)", async () => {
+  const { createMemoryStore } = await import(`../src/server/memoryStore.ts`);
+  const m = createMemoryStore();
+  const sig = "e".repeat(64), b = randomUUID();
+  const real = m.suppressSubject;
+  m.suppressSubject = async () => { throw new Error("falla interna"); };
+  await assert.rejects(m.suppressSigned(sig, 600, b, null, "3001112233"));
+  m.suppressSubject = real;
+  assert.notEqual(await m.suppressSigned(sig, 600, b, null, "3001112233"), null); // no responde «firma repetida»
 });
