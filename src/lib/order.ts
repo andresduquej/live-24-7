@@ -19,6 +19,17 @@ const COMMON_NAMES: Record<string, string> = {
 export type Coverage = { excluded: string[] };
 export const COVERAGE_ALL: Coverage = { excluded: [] };
 
+/** P-49: nombres legibles de las zonas sin envío («Municipio (Departamento)» o «Departamento (todo el departamento)»),
+ *  sin claves desconocidas ni repetidas y ordenados. */
+export function coverageLabels(excluded: string[]): string[] {
+  return normalizeCoverage({ excluded }).excluded
+    .map((k) => {
+      const [d, m] = k.split("|");
+      return m ? `${m} (${d})` : `${d} (todo el departamento)`;
+    })
+    .sort((a, b) => a.localeCompare(b, "es"));
+}
+
 export function normalizeCoverage(raw: unknown): Coverage {
   const list = Array.isArray((raw as Coverage | null)?.excluded) ? (raw as Coverage).excluded : [];
   const out = new Set<string>();

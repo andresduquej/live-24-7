@@ -20,7 +20,16 @@ import { formatSizes, formatSkus, formatTiers, parseSizes, parseSkus, parseTiers
 const STATUS_LABEL = { draft: "Borrador", published: "Publicada", paused: "Pausada" } as const;
 
 /** lockBrand: editor de una marca (entró desde la tienda, A8): la marca no se cambia aquí. */
-export default function CampaignEditor({ initial, lockBrand = false }: { initial: CampaignDraft; lockBrand?: boolean }) {
+export default function CampaignEditor({
+  initial,
+  lockBrand = false,
+  storeZones,
+}: {
+  initial: CampaignDraft;
+  lockBrand?: boolean;
+  /** P-49: zonas sin envío de la tienda (solo lectura). undefined = marca sin integrar; null = la tienda no respondió. */
+  storeZones?: string[] | null;
+}) {
   const [d, setD] = useState<CampaignDraft>(initial);
   const [commentsText, setCommentsText] = useState(formatComments(initial.comments));
   // Variantes y paquetes como texto editable; se convierten al guardar.
@@ -660,6 +669,25 @@ export default function CampaignEditor({ initial, lockBrand = false }: { initial
           Lo que apagues <strong>no aparece en el formulario</strong>. Ej.: si no envías a San Andrés, apágalo y nadie podrá elegirlo.
           {x.form.coverage.excluded.length > 0 && <> · <button type="button" className="linkbtn" onClick={() => setExp("form.coverage", { excluded: [] })}>Habilitar todo</button></>}
         </p>
+        {storeZones !== undefined && (
+          <div className="hint storezones" role="note">
+            🏬{" "}
+            {storeZones === null ? (
+              "La tienda no respondió: por ahora el formulario solo quita las zonas que apagues aquí."
+            ) : storeZones.length === 0 ? (
+              "La tienda envía a todo el país."
+            ) : storeZones.length > 12 ? (
+              <details>
+                <summary>La tienda no envía a {storeZones.length} zonas (ver cuáles). Tampoco aparecen en el formulario; se cambian en la tienda.</summary>
+                {storeZones.join(" · ")}
+              </details>
+            ) : (
+              <>
+                La tienda no envía a: <strong>{storeZones.join(" · ")}</strong>. Esas zonas tampoco aparecen en el formulario; se cambian en la tienda.
+              </>
+            )}
+          </div>
+        )}
         {err("coverage")}
         <CoverageEditor value={x.form.coverage.excluded} onChange={(ex) => setExp("form.coverage", normalizeCoverage({ excluded: ex }))} />
       </fieldset>

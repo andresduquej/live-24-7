@@ -1,8 +1,8 @@
 # Estado
 
-Actualizado: 2026-10-12 (madrugada) · `main` · solo local, sin push · 154/154 pruebas (base aislada, D-53) · build OK
+Actualizado: 2026-10-12 (madrugada) · `main` · solo local, sin push · 156/156 pruebas (base aislada, D-53) · build OK
 
-### Madrugada 12 oct · 154/154
+### Madrugada 12 oct · 156/156
 | Pieza | Estado | Evidencia |
 |---|---|---|
 | A-015c corregida (A15-01 permiso ligado a la cookie `lv_o`; A15-02 confirmación del acceso; A15-03 IPv6) | ✅ auditada en A-016 | `auditorias/A-015/evaluacion.md` |
@@ -15,6 +15,7 @@ Actualizado: 2026-10-12 (madrugada) · `main` · solo local, sin push · 154/154
 | RESPUESTA-6 de la tienda | ✅ leída: la tienda adopta `f40a5e6`, retira el defecto de D-66 y propone una regla de formato (P-51). `ssoPage` → `same-origin` | `RESPUESTA-LIVE-4.md` (por pegar) · RESPUESTA-LIVE-3 vuelve a `dd477ef` (D-70) |
 | P-35 texto de autorización del pedido nombra WhatsApp | ✅ campañas nuevas | `tests/experience.test.ts` |
 | P-20 revocación de sesiones | ✅ cerrado (ya hecho por P-23 y A16-01) | — |
+| P-49 zonas de la tienda visibles en el editor (solo lectura) | ✅ · ⏳ auditoría (A-019) | `tests/n1n2.test.ts` 2 nuevas; `scratch/p49-http.mts` 5/5; Chrome |
 | RESPUESTA-LIVE-3 | ✅ reescrita: responde a RESPUESTA-4 y RESPUESTA-5 · ⏳ Andrés la lee y la pega | `docs/integracion/RESPUESTA-LIVE-3.md` |
 | Entorno | `scratch/arrancar-todo.sh` arranca también el simulador con HMAC (`restart-sim.sh`) | — |
 

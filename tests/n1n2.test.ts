@@ -63,3 +63,27 @@ test("A16-02: si la tienda no responde, las zonas guardadas valen hasta 7 días;
   assert.equal(await getZones(cfg, { fetch: bad, force: true, now: t0 + 7 * 86_400_000 + 1 }), null);
   clearZonesCache();
 });
+
+test("P-49: etiquetas de las zonas sin envío para el editor: municipio (departamento) o departamento entero, ordenadas y sin repetir", async () => {
+  const { coverageLabels } = await import("../src/lib/order.ts");
+  assert.deepEqual(zonesToCoverage(["91001"]), ["Amazonas|Leticia"]); // precondición: código DIVIPOLA de Leticia
+  const [sa] = zonesToCoverage(["88"]);
+  const want = ["Leticia (Amazonas)", `${sa} (todo el departamento)`].sort((a, b) => a.localeCompare(b, "es"));
+  assert.deepEqual(coverageLabels(zonesToCoverage(["91001", "88", "91001"])), want);
+  assert.deepEqual(coverageLabels(["Amazonas|Leticia", "Amazonas"]), ["Amazonas (todo el departamento)"]); // el departamento entero cubre al municipio
+  assert.deepEqual(coverageLabels(["Narnia", "Amazonas|Gotham"]), []);
+});
+
+test("P-49: zonas de la tienda para el editor: sin integrar → undefined; tienda caída sin zonas conocidas → null; si responde, su lista", async () => {
+  const { storeZonesForBrand } = await import("../src/server/storePolicy.ts");
+  clearZonesCache();
+  assert.equal(await storeZonesForBrand(null), undefined);
+  const sim = await startSim({ port: 0 });
+  try {
+    assert.deepEqual(await storeZonesForBrand("p49", { TIENDA_URL: sim.url, TIENDA_TOKEN_P49: "tok-sim" }), zonesToCoverage(["88"]));
+  } finally {
+    await sim.close();
+  }
+  clearZonesCache();
+  assert.equal(await storeZonesForBrand("p49", { TIENDA_URL: "http://127.0.0.1:9", TIENDA_TOKEN_P49: "t" }), null);
+});

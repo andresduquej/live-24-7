@@ -18,6 +18,15 @@ export async function storeCoverageFor(c: StoredCampaign) {
   return z?.excluded.length ? normalizeCoverage({ excluded: [...own.excluded, ...z.excluded] }) : own;
 }
 
+/** P-49: zonas sin envío de la tienda para mostrarlas en el editor (solo lectura). undefined = la marca no está integrada;
+ *  null = la tienda no respondió y no hay zonas conocidas (el formulario solo quita las de la campaña). */
+export async function storeZonesForBrand(storeKey: string | null | undefined, env?: Record<string, string | undefined>): Promise<string[] | null | undefined> {
+  const cfg = tiendaConfig(storeKey, env);
+  if (!cfg) return undefined;
+  const z = await getZones(cfg);
+  return z ? z.excluded : null;
+}
+
 /** Copia de la campaña con el texto de la tienda en la casilla de autorización y sus zonas sin envío. */
 export async function withStorePolicy(c: StoredCampaign): Promise<StoredCampaign> {
   const [p, coverage] = await Promise.all([storePolicyFor(c), storeCoverageFor(c)]);
