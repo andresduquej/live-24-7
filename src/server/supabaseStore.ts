@@ -5,6 +5,7 @@ import type { CampaignDraft, CampaignStatus, CampaignSummary } from "../lib/camp
 import { normalizeExperience } from "../lib/experience.ts";
 import { normalizeOptions, type OrderItem } from "../lib/pricing.ts";
 import type {
+  BrandDomain,
   CampaignMetrics,
   NewEvent,
   NewOrder,
@@ -26,6 +27,13 @@ export class StoreError extends Error {}
 export class CodeConflictError extends StoreError {}
 
 type Row = Record<string, unknown>;
+
+const DOMAIN_COLS = "live_domain,live_domain_token,live_domain_set_at,live_domain_verified_at,live_domain_active_at,live_domain_fail_at";
+const DOMAIN_RE = /^[a-z0-9.-]{3,253}$/;
+const toDomain = (r: Row): BrandDomain => ({
+  domain: String(r.live_domain), token: String(r.live_domain_token ?? ""), setAt: String(r.live_domain_set_at ?? new Date(0).toISOString()),
+  verifiedAt: (r.live_domain_verified_at as string) ?? null, activeAt: (r.live_domain_active_at as string) ?? null, failAt: (r.live_domain_fail_at as string) ?? null,
+});
 
 export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?: Fetch; timeoutMs?: number }): Store {
   const f = opts.fetch ?? fetch;
@@ -350,30 +358,49 @@ export function createSupabaseStore(opts: { restUrl: string; key: string; fetch?
     },
     async brandDomain(brandId) {
       if (!isId(brandId)) return null;
-      const r = (await json<Row[]>(await call(`brands?id=eq.${brandId}&select=live_domain,live_domain_token,live_domain_verified_at`), "dominio"))[0];
-      return r?.live_domain ? { domain: String(r.live_domain), token: String(r.live_domain_token ?? ""), verifiedAt: (r.live_domain_verified_at as string) ?? null } : null;
+      const r = (await json<Row[]>(await call(`brands?id=eq.${brandId}&select=${DOMAIN_COLS}`), "dominio"))[0];
+      return r?.live_domain ? toDomain(r) : null;
     },
     async setBrandDomain(brandId, domain, token) {
-      if (!isId(brandId)) return false;
+      if (!isId(brandId) || (domain && !DOMAIN_RE.test(domain))) return false;
+      if (domain) {
+        // A14-01: solo bloquea un dominio que otra marca ya VERIFICÓ (registrarlo primero no lo aparta).
+        const taken = await json<Row[]>(await call(`brands?select=id&live_domain=eq.${domain}&live_domain_verified_at=not.is.null&id=neq.${brandId}&limit=1`), "dominio");
+        if (taken.length) return false;
+      }
       const res = await call(`brands?id=eq.${brandId}`, {
         method: "PATCH", prefer: "return=minimal",
-        body: JSON.stringify({ live_domain: domain, live_domain_token: domain ? token : null, live_domain_verified_at: null }),
+        body: JSON.stringify({
+          live_domain: domain, live_domain_token: domain ? token : null, live_domain_set_at: domain ? new Date().toISOString() : null,
+          live_domain_verified_at: null, live_domain_active_at: null, live_domain_fail_at: null,
+        }),
       });
-      if (res.status === 409) return false; // único: ya es de otra marca
+      if (res.status === 409) return false;
       if (!res.ok) throw new StoreError(`dominio: HTTP ${res.status}`);
       return true;
     },
-    async markDomainVerified(brandId, domain) {
-      if (!isId(brandId) || !/^[a-z0-9.-]{3,253}$/.test(domain)) return;
-      const res = await call(`brands?id=eq.${brandId}&live_domain=eq.${domain}`, {
-        method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ live_domain_verified_at: new Date().toISOString() }),
-      });
-      if (!res.ok) throw new StoreError(`dominio: HTTP ${res.status}`);
+    async patchDomain(brandId, domain, patch) {
+      if (!isId(brandId) || !DOMAIN_RE.test(domain)) return false;
+      const body: Row = {};
+      if (patch.setAt !== undefined) body.live_domain_set_at = patch.setAt;
+      if (patch.verifiedAt !== undefined) body.live_domain_verified_at = patch.verifiedAt;
+      if (patch.activeAt !== undefined) body.live_domain_active_at = patch.activeAt;
+      if (patch.failAt !== undefined) body.live_domain_fail_at = patch.failAt;
+      const res = await call(`brands?id=eq.${brandId}&live_domain=eq.${domain}&select=id`, { method: "PATCH", prefer: "return=representation", body: JSON.stringify(body) });
+      if (res.status === 409) return false; // único entre verificados: otra marca ya lo verificó
+      return (await json<Row[]>(res, "dominio")).length > 0;
     },
-    async brandByDomain(domain) {
-      if (!/^[a-z0-9.-]{3,253}$/.test(domain)) return null;
-      const r = (await json<Row[]>(await call(`brands?live_domain=eq.${domain}&live_domain_verified_at=not.is.null&select=id`), "dominio"))[0];
-      return r ? String(r.id) : null;
+    async activeDomains() {
+      const rows = await json<Row[]>(await call("brands?select=id,live_domain&live_domain_active_at=not.is.null&live_domain=not.is.null"), "dominios");
+      return rows.map((r) => ({ domain: String(r.live_domain), brandId: String(r.id) }));
+    },
+    async domainsToCheck(pendingDays) {
+      const since = new Date(Date.now() - pendingDays * 86_400_000).toISOString();
+      const rows = await json<Row[]>(
+        await call(`brands?select=id,${DOMAIN_COLS}&live_domain=not.is.null&or=(live_domain_verified_at.not.is.null,live_domain_set_at.gt.${since})&limit=500`),
+        "dominios",
+      );
+      return rows.map((r) => ({ ...toDomain(r), brandId: String(r.id) }));
     },
     async latestPublishedSlug(brandId) {
       if (!isId(brandId)) return null;

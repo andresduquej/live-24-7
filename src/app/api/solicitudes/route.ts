@@ -56,16 +56,18 @@ export async function POST(req: Request) {
     const q = withExtras(afterFlash(q0, fx), p.options, items); // recargos por talla (D-45)
     // Reintento de una solicitud ya registrada (A13-01/02/09): ANTES de las comprobaciones de cambios, para que un
     // reintento legítimo por red no termine en un pedido duplicado. Igual → el pedido guardado; distinto → 409.
-    const prev = await store.findOrderByRequest(requestId);
-    if (prev) {
-      const key = (x: { size: string; color: string }[] = []) => x.map((i) => `${i.size}|${i.color}`).join(",");
-      const same =
+    const prevOrder = await store.findOrderByRequest(requestId);
+    const key = (x: { size: string; color: string }[] = []) => x.map((i) => `${i.size}|${i.color}`).join(",");
+    const sameAs = (prev: NonNullable<typeof prevOrder>) =>
         prev.campaignId === campaign.id && prev.quantity === q.qty && prev.totalCop - (prev.upsellCop ?? 0) === q.totalCop &&
         key(prev.items) === key(items) && prev.nombres === order.nombres && prev.telefono === order.telefono &&
         prev.departamento === order.departamento && prev.municipio === order.municipio && prev.direccion === order.direccion &&
         (prev.complemento ?? "") === (order.complemento ?? "") && (prev.correo ?? "") === (order.correo ?? "");
-      if (!same)
-        return NextResponse.json({ message: "Ya registramos un pedido distinto desde esta pantalla. Revisa los datos y confirma de nuevo.", replay: true }, { status: 409 });
+    const DIFFERENT = { message: "Ya registramos un pedido distinto desde esta pantalla. Revisa los datos y confirma de nuevo.", replay: true };
+    const prev = prevOrder;
+    if (prev) {
+      if (!sameAs(prev))
+        return NextResponse.json(DIFFERENT, { status: 409 });
       return NextResponse.json({ code: prev.code, stored: store.kind === "supabase", quote: { ...q, qty: prev.quantity, totalCop: prev.totalCop - (prev.upsellCop ?? 0) } }, { status: 200 });
     }
     // El comprador confirma un total: si la oferta cambió mientras llenaba el formulario, no se cobra
@@ -125,7 +127,9 @@ export async function POST(req: Request) {
     for (let attempt = 0; ; attempt++) {
       try {
         const { order: saved, created } = await store.createOrder({ ...base, code: newCode() });
-        // Carrera entre dos envíos simultáneos de la misma solicitud: el segundo recibe el pedido del primero.
+        // Carrera entre dos envíos simultáneos de la misma solicitud: el segundo recibe el pedido del primero solo si
+        // es el mismo pedido (A14-06); si no, 409.
+        if (!created && !sameAs(saved)) return NextResponse.json(DIFFERENT, { status: 409 });
         // Conversión de compra por servidor, DESPUÉS de responder y una sola vez, con el total final:
         // sin upsell se envía ya; con upsell, al aceptarlo/rechazarlo o al vencer su ventana (D-44).
         const up = campaign.experience.form.upsell;

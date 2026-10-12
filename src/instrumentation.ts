@@ -12,6 +12,8 @@ export async function register() {
     startFollowupSync(getStore);
     const { startConversionSync } = await import("./server/conversionSync");
     startConversionSync(getStore);
+    const { startDomainSync } = await import("./server/domains");
+    startDomainSync(getStore); // dominios propios: verificación, activación y re-verificación (A-014)
   }
   if (process.env.NODE_ENV !== "production") return;
   // Prueba local (origen de bucle local) solo fuera de Vercel; se avisa siempre (A-004).

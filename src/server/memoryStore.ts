@@ -5,7 +5,7 @@ import { normalizeExperience } from "../lib/experience.ts";
 import { emptyOptions, normalizeOptions } from "../lib/pricing.ts";
 import type { CampaignDraft, CampaignSummary } from "../lib/campaignDraft.ts";
 import { SlugTakenError } from "./types.ts";
-import type { CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredLead, StoredOrder } from "./types.ts";
+import type { BrandDomain, CampaignMetrics, NewEvent, NewOrder, OrderPage, OrderStatus, Store, StoredCampaign, StoredLead, StoredOrder } from "./types.ts";
 
 function seed(): CampaignDraft[] {
   const c = getCampaign("demo-bebes");
@@ -49,7 +49,7 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
   const orders: StoredOrder[] = [];
   const attempts = new Map<string, number[]>();
   const events: (NewEvent & { at: number })[] = [];
-  const domains = new Map<string, { domain: string; token: string; verifiedAt: string | null }>();
+  const domains = new Map<string, BrandDomain>();
   const drafts: CampaignDraft[] = seed();
 
   const loginAttempts = new Map<string, { id: string; t: number }[]>();
@@ -253,18 +253,24 @@ export function createMemoryStore(): Store & { events: NewEvent[]; setBrandStore
       return d ? { ...d } : null;
     },
     async setBrandDomain(brandId, domain, token) {
-      if (domain && [...domains.entries()].some(([b, d]) => b !== brandId && d.domain === domain)) return false;
-      if (domain) domains.set(brandId, { domain, token: token ?? "", verifiedAt: null });
+      if (domain && [...domains.entries()].some(([b, d]) => b !== brandId && d.domain === domain && d.verifiedAt)) return false;
+      if (domain) domains.set(brandId, { domain, token: token ?? "", setAt: new Date().toISOString(), verifiedAt: null, activeAt: null, failAt: null });
       else domains.delete(brandId);
       return true;
     },
-    async markDomainVerified(brandId, domain) {
+    async patchDomain(brandId, domain, patch) {
       const d = domains.get(brandId);
-      if (d && d.domain === domain) d.verifiedAt = new Date().toISOString();
+      if (!d || d.domain !== domain) return false;
+      if (patch.verifiedAt && [...domains.entries()].some(([b, o]) => b !== brandId && o.domain === domain && o.verifiedAt)) return false;
+      Object.assign(d, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+      return true;
     },
-    async brandByDomain(domain) {
-      for (const [b, d] of domains) if (d.domain === domain && d.verifiedAt) return b;
-      return null;
+    async activeDomains() {
+      return [...domains.entries()].filter(([, d]) => d.activeAt).map(([brandId, d]) => ({ domain: d.domain, brandId }));
+    },
+    async domainsToCheck(pendingDays) {
+      const since = Date.now() - pendingDays * 86_400_000;
+      return [...domains.entries()].filter(([, d]) => d.verifiedAt || Date.parse(d.setAt) > since).map(([brandId, d]) => ({ ...d, brandId }));
     },
     async latestPublishedSlug(brandId) {
       return drafts.filter((d) => d.brand.id === brandId && d.status === "published").at(-1)?.slug ?? null;

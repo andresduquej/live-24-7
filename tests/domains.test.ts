@@ -1,53 +1,139 @@
-// Dominio propio del live por marca (D-59).
+// Dominio propio del live por marca (D-59) y correcciones de A-014.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { brandForHost, clearDomainCache, dnsInstructions, dnsVerified, normalizeDomain, txtValue } from "../src/server/domains.ts";
+import {
+  advanceDomain, clearDomainCache, dnsInstructions, dnsVerified, domainView, hostOf, httpsReady, isMainHost,
+  normalizeDomain, privateAddress, resolveHost, sweepDomains, txtValue, FAIL_HOURS, PENDING_DAYS,
+} from "../src/server/domains.ts";
 import { createSupabaseStore } from "../src/server/supabaseStore.ts";
+import { createMemoryStore } from "../src/server/memoryStore.ts";
 
 const url = process.env.TEST_REST_URL;
 const opts = { skip: !url && "TEST_REST_URL no definido" };
+const TOK = "0123456789abcdef0123456789abcdef";
+const txtOk = async () => [[txtValue(TOK)]];
+const txtNo = async () => [] as string[][];
+const pub = async () => [{ address: "93.184.216.34" }];
+const eco = (host: string) => async () => new Response(JSON.stringify({ app: "live247", host }), { status: 200 });
 
-test("normaliza dominios y rechaza los que no sirven", () => {
+test("normaliza dominios (también IDN) y rechaza los que no sirven", () => {
   assert.equal(normalizeDomain("https://Live.RopaDemo.co/v/x?y=1", "live.andresduquelabs.com"), "live.ropademo.co");
   assert.equal(normalizeDomain("live.ropademo.co:443", ""), "live.ropademo.co");
+  assert.equal(normalizeDomain("live.ropademo.co.", ""), "live.ropademo.co");
+  assert.equal(normalizeDomain("live.niñería.co", ""), "live.xn--niera-2saz.co"); // A14-11
+  assert.equal(normalizeDomain("tienda.xn--p1ai", ""), "tienda.xn--p1ai");
   for (const bad of ["", "localhost", "10.0.0.1", "ropa", "-x.co", "a..co", "x.local", "live.andresduquelabs.com", "otra.live.andresduquelabs.com", "a".repeat(300)])
     assert.equal(normalizeDomain(bad, "live.andresduquelabs.com"), null, bad);
 });
 
 test("instrucciones DNS y verificación por TXT (también partido en trozos)", async () => {
-  const t = "0123456789abcdef0123456789abcdef";
-  const dns = dnsInstructions("live.ropademo.co", t, { LIVE_DNS_TARGET: "cname.vercel-dns.com" });
+  const dns = dnsInstructions("live.ropademo.co", TOK, { LIVE_DNS_TARGET: "cname.vercel-dns.com" });
   assert.deepEqual(dns.map((r) => r.tipo), ["CNAME", "TXT"]);
   assert.equal(dns[0].valor, "cname.vercel-dns.com");
   assert.equal(dns[1].nombre, "_live247.live.ropademo.co");
-  const v = txtValue(t);
-  assert.equal(await dnsVerified("live.ropademo.co", t, async () => [["otra cosa"], [v.slice(0, 10), v.slice(10)]]), true);
-  assert.equal(await dnsVerified("live.ropademo.co", t, async () => [["live247-verificacion=ffff"]]), false);
-  assert.equal(await dnsVerified("live.ropademo.co", t, async () => { throw new Error("NXDOMAIN"); }), false);
+  const v = txtValue(TOK);
+  assert.equal(await dnsVerified("live.ropademo.co", TOK, async () => [["otra cosa"], [v.slice(0, 10), v.slice(10)]]), true);
+  assert.equal(await dnsVerified("live.ropademo.co", TOK, async () => [["live247-verificacion=ffff"]]), false);
+  assert.equal(await dnsVerified("live.ropademo.co", TOK, async () => { throw new Error("NXDOMAIN"); }), false);
 });
 
-test("solo un dominio verificado lleva a su marca; un dominio no puede ser de dos marcas", opts, async () => {
+test("A14-02/07: dominio principal solo por configuración; el resto no es «principal»", () => {
+  const env = { APP_ORIGIN: "https://live.andresduquelabs.com", LIVE_EXTRA_HOSTS: "live247.vercel.app", NODE_ENV: "production" };
+  assert.equal(isMainHost("LIVE.andresduquelabs.com:443", env), true);
+  assert.equal(isMainHost("live247.vercel.app", env), true);
+  for (const h of ["otro.example", "pendiente.marca.invalid", "localhost", "127.0.0.1:3000", "", null]) assert.equal(isMainHost(h, env), false, String(h));
+  assert.equal(isMainHost("localhost:3000", { ...env, NODE_ENV: "development" }), true);
+  assert.equal(hostOf("Live.Marca.co.:8443, otro"), "live.marca.co");
+});
+
+test("A14-03: la comprobación https exige respuesta de Live con su host y no sondea redes privadas", async () => {
+  assert.equal(await httpsReady("live.marca.co", { lookup: pub, fetch: eco("live.marca.co") }), true);
+  assert.equal(await httpsReady("live.marca.co", { lookup: pub, fetch: eco("otro.co") }), false);
+  assert.equal(await httpsReady("live.marca.co", { lookup: pub, fetch: async () => new Response("", { status: 301 }) }), false);
+  assert.equal(await httpsReady("live.marca.co", { lookup: pub, fetch: async () => { throw new Error("certificado"); } }), false);
+  let called = false;
+  const spy = async () => ((called = true), new Response("{}"));
+  assert.equal(await httpsReady("live.marca.co", { lookup: async () => [{ address: "127.0.0.1" }], fetch: spy }), false);
+  assert.equal(called, false);
+  for (const ip of ["10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.66.75.77", "::1", "fd00::1"]) assert.equal(privateAddress(ip), true, ip);
+  assert.equal(privateAddress("93.184.216.34"), false);
+});
+
+test("fases: pendiente_dns → pendiente_https → activo; solo el activo se sirve; caduca y se desactiva (memoria)", async () => {
+  const s = createMemoryStore();
+  const A = "marca-a", B = "marca-b", dom = "live.marca.co";
+  const t0 = Date.now();
+  // A14-01: registrar primero no aparta el dominio; el que lo verifica se lo queda
+  assert.equal(await s.setBrandDomain(A, dom, TOK), true);
+  assert.equal(await s.setBrandDomain(B, dom, TOK), true);
+  let b = await advanceDomain(s, B, (await s.brandDomain(B))!, { resolve: txtOk, lookup: pub, fetch: eco("nada") });
+  assert.equal(domainView(b).estado, "pendiente_https");
+  assert.equal(domainView(b).url, null);
+  clearDomainCache();
+  assert.deepEqual(await resolveHost(s, dom), { kind: "unknown" }); // verificado pero sin https: no se sirve
+  const a = await advanceDomain(s, A, (await s.brandDomain(A))!, { resolve: txtOk });
+  assert.equal(domainView(a).estado, "dominio_en_uso");
+  assert.equal(await s.setBrandDomain(A, dom, TOK), false);
+  b = await advanceDomain(s, B, b, { resolve: txtOk, lookup: pub, fetch: eco(dom) });
+  assert.equal(domainView(b).estado, "activo");
+  assert.deepEqual(await resolveHost(s, dom.toUpperCase() + ":443"), { kind: "brand", brandId: B }); // caché limpiada al activar
+  // Pendiente de más de 7 días: caducado, sin consultar el DNS
+  await s.setBrandDomain(A, "otro.marca.co", TOK);
+  const viejo = { ...(await s.brandDomain(A))!, setAt: new Date(t0 - (PENDING_DAYS + 1) * 86_400_000).toISOString() };
+  assert.equal(domainView(await advanceDomain(s, A, viejo, { resolve: async () => { throw new Error("no debía consultar"); } })).estado, "caducado");
+  // Re-verificación: sin TXT queda alerta; a las 24 h se desactiva
+  b = await advanceDomain(s, B, b, { resolve: txtNo, now: t0 });
+  assert.ok(domainView(b).alerta);
+  assert.equal(domainView(b).estado, "activo");
+  b = await advanceDomain(s, B, b, { resolve: txtNo, now: t0 + (FAIL_HOURS + 1) * 3600_000 });
+  assert.equal(domainView(b).estado, "pendiente_dns");
+  assert.deepEqual(await resolveHost(s, dom), { kind: "unknown" });
+  assert.equal(await sweepDomains(s, { resolve: txtNo }), 2); // el barrido revisa ambos pendientes vigentes
+});
+
+test("A14-05: hosts inventados no generan consultas a la base", async () => {
+  const s = createMemoryStore();
+  let calls = 0;
+  const orig = s.activeDomains.bind(s);
+  s.activeDomains = async () => (calls++, orig());
+  clearDomainCache();
+  for (let i = 0; i < 2000; i++) await resolveHost(s, `x${i}.inventado.example`);
+  assert.equal(calls, 1);
+});
+
+test("A14-02: si la base falla sin mapa previo, no se trata como dominio principal", async () => {
+  const s = createMemoryStore();
+  s.activeDomains = async () => { throw new Error("base caída"); };
+  clearDomainCache();
+  await assert.rejects(resolveHost(s, "live.marca.co"));
+});
+
+test("supabase: fases, unicidad solo entre verificados y activos servidos", opts, async () => {
   const s = createSupabaseStore({ restUrl: url!, key: "local" });
   const c = (await s.getPublishedCampaign("demo-bebes"))!;
+  const other = (await fetch(`${url}/brands?select=id&id=neq.${c.brandId}&limit=1`).then((r) => r.json()))[0] as { id: string } | undefined;
   const dom = `t${randomUUID().slice(0, 8)}.ejemplo.co`;
-  const tok = "0123456789abcdef0123456789abcdef";
   try {
-    assert.equal(await s.setBrandDomain(c.brandId, dom, tok), true);
+    assert.equal(await s.setBrandDomain(c.brandId, dom, TOK), true);
+    if (other) assert.equal(await s.setBrandDomain(other.id, dom, TOK), true); // pendiente en dos marcas: permitido
+    const d = await advanceDomain(s, c.brandId, (await s.brandDomain(c.brandId))!, { resolve: txtOk, lookup: pub, fetch: eco(dom) });
+    assert.equal(domainView(d).estado, "activo");
+    assert.ok((await s.activeDomains()).some((x) => x.domain === dom && x.brandId === c.brandId));
     clearDomainCache();
-    assert.equal(await brandForHost(s, dom), null); // pendiente de DNS: no se sirve
-    await s.markDomainVerified(c.brandId, dom);
-    clearDomainCache();
-    assert.equal(await brandForHost(s, dom.toUpperCase() + ":443"), c.brandId);
-    assert.equal(await s.latestPublishedSlug(c.brandId), "demo-bebes");
-    // Otra marca no puede tomar el mismo dominio
-    const other = (await fetch(`${url}/brands?select=id&id=neq.${c.brandId}&limit=1`).then((r) => r.json()))[0];
-    if (other) assert.equal(await s.setBrandDomain(other.id, dom, tok), false);
-    // Cambiarlo lo deja sin verificar
-    await s.setBrandDomain(c.brandId, "x" + dom, tok);
-    assert.equal((await s.brandDomain(c.brandId))?.verifiedAt, null);
+    assert.deepEqual(await resolveHost(s, dom), { kind: "brand", brandId: c.brandId });
+    if (other) {
+      assert.equal(await s.patchDomain(other.id, dom, { verifiedAt: new Date().toISOString() }), false); // índice único
+      assert.equal(await s.setBrandDomain(other.id, dom, TOK), false);
+    }
+    assert.ok((await s.domainsToCheck(PENDING_DAYS)).some((x) => x.domain === dom));
+    await s.setBrandDomain(c.brandId, "x" + dom, TOK);
+    const nd = (await s.brandDomain(c.brandId))!;
+    assert.equal(nd.verifiedAt, null);
+    assert.equal(nd.activeAt, null);
   } finally {
     await s.setBrandDomain(c.brandId, null, null);
+    if (other) await s.setBrandDomain(other.id, null, null);
     clearDomainCache();
   }
 });

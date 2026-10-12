@@ -121,6 +121,9 @@ export type NewLead = { requestId: string; brandId: string; campaignId: string; 
 export type StoredLead = NewLead & { id: string; createdAt: string; brand: string; campaign: string };
 export type LeadPage = { items: StoredLead[]; total: number; page: number; pageSize: number };
 
+export type BrandDomain = { domain: string; token: string; setAt: string; verifiedAt: string | null; activeAt: string | null; failAt: string | null; taken?: boolean };
+export type DomainPatch = Partial<{ setAt: string; verifiedAt: string | null; activeAt: string | null; failAt: string | null }>;
+
 export interface Store {
   readonly kind: "memory" | "supabase";
   getPublishedCampaign(slug: string): Promise<StoredCampaign | null>;
@@ -176,13 +179,16 @@ export interface Store {
   /** Pedidos enviados con estado no final, de los últimos 30 días, sin consultar hace 10 min. */
   ordersToPoll(limit: number): Promise<{ id: string; requestId: string; brandId: string; storeKey: string | null }[]>;
   integratedBrands(): Promise<{ id: string; storeKey: string }[]>;
-  /** Dominio propio del live (D-59). */
-  brandDomain(brandId: string): Promise<{ domain: string; token: string; verifiedAt: string | null } | null>;
-  /** Cambia el dominio (null = quitar); queda sin verificar. false = ese dominio ya es de otra marca. */
+  /** Dominio propio del live (D-59, fases A-014). */
+  brandDomain(brandId: string): Promise<BrandDomain | null>;
+  /** Cambia el dominio (null = quitar); queda pendiente de DNS. false = otra marca ya lo tiene VERIFICADO. */
   setBrandDomain(brandId: string, domain: string | null, token: string | null): Promise<boolean>;
-  markDomainVerified(brandId: string, domain: string): Promise<void>;
-  /** Marca dueña de un dominio VERIFICADO. */
-  brandByDomain(domain: string): Promise<string | null>;
+  /** Cambia las fases de ESE dominio de la marca. false = no aplicó (cambió el dominio u otra marca lo verificó). */
+  patchDomain(brandId: string, domain: string, patch: DomainPatch): Promise<boolean>;
+  /** Dominios ACTIVOS (los únicos que se sirven). */
+  activeDomains(): Promise<{ domain: string; brandId: string }[]>;
+  /** Dominios para el barrido: verificados y pendientes de menos de `pendingDays` días. */
+  domainsToCheck(pendingDays: number): Promise<(BrandDomain & { brandId: string })[]>;
   /** Último live publicado de la marca (para la raíz de su dominio). */
   latestPublishedSlug(brandId: string): Promise<string | null>;
   /** Resumen agregado de los lives de una marca (sección «🔴 Live» del panel de la tienda). */
