@@ -25,7 +25,7 @@ Actualizado: 2026-10-11 (noche, tarde) · `main` · solo local, sin push · 115/
 ### Noche 11 oct (tarde) · 127/127
 - ✅ D-63 N1 zonas de la tienda + N2 «Importar de la tienda» (probado en el editor con el simulador: importa la camiseta con 6 tallas, recargos XXL/XXXL, SKU, packs y upsell; avisa «Agotado XXXL · Mandarina»).
 - ✅ D-64 base local persistente. Hubo un reinicio del equipo (~21:32) que borró las bases efímeras y cortó las auditorías. Recuperación: `scratch/arrancar-todo.sh` + `scratch/seed-yt.sh` + `scratch/seed-demo.sh`.
-- 🔄 Auditoría A-015c con Codex (solo lectura) en `scratch/audit-a015c/` (informe.md al terminar; log codex.log). D-63 queda para A-016.
+- ⏳ A-015c (Codex, solo lectura) TERMINADA: `auditorias/A-015/informe-codex.md` — A15-01 Alto (permiso de precio no ligado al visitante), A15-02 Bajo (login CSRF del SSO: falta pantalla de confirmación), A15-03 Bajo (Teredo 2001:0000::/32 expandido). **Sin corregir aún.** D-63 queda para A-016.
 
 **Decisiones de Andrés pendientes:** precio del collar (P-44, se resuelve con N2) · doble opt-in WhatsApp (P-42) · retención del chat 180 días y aviso de privacidad (P-39, P-46) · Botcake: ID de flujo, página y token (P-38) · dónde se aloja Live (P-22).
 
