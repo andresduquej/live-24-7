@@ -10,13 +10,14 @@ const TEST_STREAMS = "https://test-streams.mux.dev"; // solo la campaña de demo
 // Píxeles de Meta, TikTok y Google: solo en las páginas públicas de venta (/v, /t), nunca en /admin.
 const PX_SCRIPT = "https://connect.facebook.net https://analytics.tiktok.com https://www.googletagmanager.com";
 const PX_CONNECT = "https://www.facebook.com https://connect.facebook.net https://analytics.tiktok.com https://*.tiktok.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com https://googleads.g.doubleclick.net";
-const PX_IMG = "https://www.facebook.com https://analytics.tiktok.com https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.google.com.co https://googleads.g.doubleclick.net";
 const cspParts = (frameSrc: string, px = false) => [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' ${YT_SCRIPT}${px ? " " + PX_SCRIPT : ""}`,
   `frame-src ${frameSrc}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${MUX} https://i.ytimg.com${px ? " " + PX_IMG : ""}`,
+  // Páginas de venta: fotos del producto y del upsell desde cualquier https (una imagen no ejecuta código);
+  // el panel queda con la lista cerrada.
+  `img-src 'self' data: blob: ${MUX} https://i.ytimg.com${px ? " https:" : ""}`,
   `media-src 'self' blob: ${MUX} ${TEST_STREAMS}`,
   `connect-src 'self' ${MUX} ${TEST_STREAMS}${px ? " " + PX_CONNECT : ""}`,
   "worker-src 'self' blob:",

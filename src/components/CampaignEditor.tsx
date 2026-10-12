@@ -293,6 +293,55 @@ export default function CampaignEditor({ initial }: { initial: CampaignDraft }) 
 
 
       <fieldset>
+        <legend>Vitrina del producto</legend>
+        <label>
+          Fotos del producto <small>Una dirección https por línea (máx. 6). La primera sale en la tarjeta del live; todas, en el pedido.</small>
+          <textarea rows={3} value={x.showcase.images.join("\n")} placeholder="https://…/foto-1.jpg" onChange={(e) => setExp("showcase.images", e.target.value.split("\n").map((u) => u.trim()).filter(Boolean))} />
+        </label>
+        {err("showcase")}
+        <div className="colors">
+          <label>
+            Precio antes (COP) <small>0 = no mostrar. Solo si fue un precio real.</small>
+            <input type="number" min={0} step={100} value={x.showcase.compareAtCop || ""} placeholder="0" onChange={(e) => setExp("showcase.compareAtCop", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+          </label>
+          <label>
+            Etiqueta
+            <input value={x.showcase.badge} maxLength={30} onChange={(e) => setExp("showcase.badge", e.target.value)} />
+          </label>
+        </div>
+        {chk("Tarjeta del producto fijada sobre el live (como TikTok Live)", "showcase.card", x.showcase.card)}
+        {x.showcase.card && (
+          <div className="colors">
+            <label>
+              Aparece en el segundo
+              <input type="number" min={0} max={3600} value={x.showcase.cardAt} onChange={(e) => setExp("showcase.cardAt", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+            </label>
+            <label>
+              Texto del botón
+              <input value={x.showcase.buyLabel} maxLength={16} onChange={(e) => setExp("showcase.buyLabel", e.target.value)} />
+            </label>
+          </div>
+        )}
+        {chk("Oferta con cuenta regresiva (en la tarjeta)", "flash.enabled", x.flash.enabled)}
+        {x.flash.enabled && (
+          <>
+            <div className="colors">
+              <label>
+                Empieza en el segundo
+                <input type="number" min={0} max={3600} value={x.flash.startAt} onChange={(e) => setExp("flash.startAt", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+              </label>
+              <label>
+                Dura (minutos)
+                <input type="number" min={1} max={120} value={x.flash.minutes} onChange={(e) => setExp("flash.minutes", Math.min(120, Math.max(1, Math.round(Number(e.target.value) || 1))))} />
+              </label>
+            </div>
+            {txt("Texto", "flash.text", x.flash.text)}
+            <p className="hint">Cada visitante ve su propia cuenta desde que llega a ese segundo (no se reinicia al recargar). Al terminar solo desaparece: el precio no cambia.</p>
+          </>
+        )}
+      </fieldset>
+
+      <fieldset>
         <legend>Experiencia del live</legend>
         {txt("Nombre de quien ve", "viewerName", x.viewerName, { hint: "El # se cambia por un número al azar: «Usuario 347»" })}
         {txt("Quién saluda", "hostName", x.hostName, { placeholder: d.brand.name || "Nombre de la marca", hint: "Vacío = nombre de la marca" })}

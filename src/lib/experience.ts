@@ -75,6 +75,9 @@ export type FormDesign = {
 };
 
 /** IDs públicos de píxeles (los tokens de servidor van en ~/.config/live247, nunca aquí). */
+export type Showcase = { images: string[]; compareAtCop: number; badge: string; card: boolean; cardAt: number; buyLabel: string };
+export const SHOWCASE_MAX_IMAGES = 6;
+
 export type Pixels = { meta: string; tiktok: string; ga4: string; adsConversion: string };
 export const PIXEL_RE: Record<keyof Pixels, RegExp> = {
   meta: /^\d{10,20}$/,
@@ -109,6 +112,10 @@ export type Experience = {
     flows: Partial<Record<"compra" | "precio" | "talla" | "envio" | "pago" | "contacto" | "otro", number>>;
   };
   chat: { enabled: boolean; placeholder: string };
+  /** Vitrina del producto (P-28): fotos (en la tarjeta y en el pedido), precio antes y tarjeta fijada sobre el live. */
+  showcase: Showcase;
+  /** Oferta con cuenta regresiva por visitante (P-28). Simulación editable (D-33): no cambia el precio. */
+  flash: { enabled: boolean; startAt: number; minutes: number; text: string };
   cta: { label: string; action: CtaAction; url: string };
   end: {
     title: string;
@@ -241,6 +248,8 @@ export function defaultExperience(): Experience {
       flows: {},
     },
     chat: { enabled: true, placeholder: "Escribe algo…" },
+    showcase: { images: [], compareAtCop: 0, badge: "🔥 Oferta del live", card: true, cardAt: 4, buyLabel: "Comprar" },
+    flash: { enabled: false, startAt: 20, minutes: 10, text: "⚡ Precio del live termina en" },
     cta: { label: "🛍 Pedir aquí", action: "form", url: "" },
     end: {
       title: "El live terminó",
@@ -268,6 +277,40 @@ function text(v: unknown, fallback: string, max: number): string {
 const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
 function pick<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(v as T) ? (v as T) : fallback;
+}
+
+const int = (v: unknown, min: number, max: number, fb: number) => {
+  const n = Number(v);
+  return v === "" || v === null || v === undefined || !Number.isFinite(n) ? fb : Math.min(max, Math.max(min, Math.round(n)));
+};
+
+function normalizeShowcase(raw: unknown, d: Showcase): Showcase {
+  const r = obj(raw);
+  const imgs = Array.isArray(r.images) ? r.images.map(safeUrl).filter(Boolean) : [];
+  return {
+    images: [...new Set(imgs)].slice(0, SHOWCASE_MAX_IMAGES),
+    compareAtCop: int(r.compareAtCop, 0, 50_000_000, 0),
+    badge: text(r.badge, d.badge, 30),
+    card: bool(r.card, d.card),
+    cardAt: int(r.cardAt, 0, 3600, d.cardAt),
+    buyLabel: text(r.buyLabel, d.buyLabel, 16) || d.buyLabel,
+  };
+}
+
+function normalizeFlash(raw: unknown, d: Experience["flash"]): Experience["flash"] {
+  const r = obj(raw);
+  return {
+    enabled: bool(r.enabled, d.enabled),
+    startAt: int(r.startAt, 0, 3600, d.startAt),
+    minutes: int(r.minutes, 1, 120, d.minutes),
+    text: text(r.text, d.text, 40) || d.text,
+  };
+}
+
+/** Segundos restantes de la oferta para un visitante que la vio empezar en startedAtMs (null = terminó). */
+export function flashLeft(minutes: number, startedAtMs: number, now = Date.now()): number | null {
+  const left = Math.ceil((startedAtMs + minutes * 60_000 - now) / 1000);
+  return left > 0 ? left : null;
 }
 
 /** URL https válida o "". */
@@ -307,6 +350,8 @@ export function normalizeExperience(raw: unknown): Experience {
       message: text(obj(r.waButton).message, d.waButton.message, 300) || d.waButton.message,
     },
     chat: { enabled: bool(ch.enabled, d.chat.enabled), placeholder: text(ch.placeholder, d.chat.placeholder, 40) || d.chat.placeholder },
+    showcase: normalizeShowcase(r.showcase, d.showcase),
+    flash: normalizeFlash(r.flash, d.flash),
     cta: { label: text(cta.label, d.cta.label, 30) || d.cta.label, action: pick(cta.action, CTA_ACTIONS, d.cta.action), url: safeUrl(cta.url) },
     end: {
       title: text(end.title, d.end.title, 60) || d.end.title,
@@ -437,6 +482,11 @@ export function validateExperience(raw: unknown): Record<string, string> {
       e[key] = v.trim().length > 500 ? "Enlace demasiado largo (máximo 500 caracteres)" : "Debe ser una dirección https:// completa";
   };
   check("ctaUrl", cta.url);
+  const sc = obj(r.showcase);
+  if (Array.isArray(sc.images)) {
+    if (sc.images.length > SHOWCASE_MAX_IMAGES) e.showcase = `Fotos: máximo ${SHOWCASE_MAX_IMAGES}`;
+    else if (sc.images.some((u) => typeof u === "string" && u.trim() && !safeUrl(u))) e.showcase = "Fotos: cada una debe ser una dirección https:// completa";
+  }
   check("storeUrl", end.storeUrl);
   check("visitUrl", end.visitUrl);
   if (cta.action === "url" && !safeUrl(cta.url)) e.ctaUrl ??= "El botón abre un enlace: escribe la dirección https://";

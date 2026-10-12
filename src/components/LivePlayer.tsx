@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import MuxVideo from "@mux/mux-video-react";
 import { formatCop, type Campaign } from "@/lib/campaigns";
+import { flashLeft } from "@/lib/experience";
 import { dueComments, formatViewers, greetingMsg, joinMsg, nextJoinDelay, nextViewers, randomNumber, scheduledMsg, startViewers, viewerName, type FeedMsg } from "@/lib/liveFeed";
 import { whatsappLink } from "@/lib/order";
 import Sheet from "./Sheet";
@@ -34,6 +35,33 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
   const { playbackId, youtubeId, src, poster, startTime } = campaign.video;
 
   useEffect(() => track(slug, "view"), [slug]);
+
+  // Oferta con cuenta regresiva (P-28): empieza para cada visitante al llegar al segundo configurado y
+  // sobrevive a recargar la página (sessionStorage). Al terminar solo desaparece: el precio no cambia.
+  const fl = exp.flash;
+  const [flashStart, setFlashStart] = useState<number | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!fl.enabled || flashStart !== null || time < fl.startAt) return;
+    const k = `lv_flash_${slug}`;
+    let at = Date.now();
+    try {
+      const v = Number(sessionStorage.getItem(k));
+      if (v > 0 && v <= at) at = v;
+      else sessionStorage.setItem(k, String(at));
+    } catch {}
+    setFlashStart(at);
+  }, [fl.enabled, fl.startAt, time, flashStart, slug]);
+  const flashSec = fl.enabled && flashStart !== null ? flashLeft(fl.minutes, flashStart) : null;
+  useEffect(() => {
+    if (flashSec === null) return;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [flashSec === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sc = exp.showcase;
+  const showCard = sc.card && time >= sc.cardAt;
+  const priceCop = campaign.product.priceCop;
+  const compareAt = sc.compareAtCop > priceCop ? sc.compareAtCop : 0;
   // Píxeles de la campaña (solo si tiene IDs). La vista del producto cuenta cuando el video arranca.
   useEffect(() => {
     // El enlace personal (?r=) se guarda y se quita de la URL antes de cargar los píxeles (A11-13).
@@ -313,7 +341,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
 
   return (
     <main className="live" style={designStyle(exp.form)}>
-      <div className="stage">
+      <div className={`stage${!ended && showCard ? " has-pcard" : ""}`}>
         <header className="livetop">
           <span className="host"><span className="hostav" aria-hidden="true">{campaign.brand.slice(0, 1).toUpperCase()}</span>{campaign.brand}</span>
           <span className="topright">
@@ -399,6 +427,29 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
           </div>
         )}
 
+        {!ended && showCard && (
+          <button type="button" className="pcard" onClick={openCta} aria-label={`${campaign.product.name}, ${formatCop(priceCop)}. ${sc.buyLabel}`}>
+            {flashSec !== null && (
+              <span className="pflash" role="timer">
+                {fl.text} <b>{String(Math.floor(flashSec / 60)).padStart(2, "0")}:{String(flashSec % 60).padStart(2, "0")}</b>
+              </span>
+            )}
+            <span className="pimg">
+              {sc.images[0] ? <img src={sc.images[0]} alt="" /> : <span aria-hidden="true">🛍</span>}
+              {compareAt > 0 && <em className="poff">-{Math.round((1 - priceCop / compareAt) * 100)}%</em>}
+            </span>
+            <span className="pinfo">
+              {sc.badge && <span className="pbadge">{sc.badge}</span>}
+              <span className="pname">{campaign.product.name}</span>
+              <span className="pprice">
+                {priceCop > 0 && <b>{formatCop(priceCop)}</b>}
+                {compareAt > 0 && <s>{formatCop(compareAt)}</s>}
+              </span>
+            </span>
+            <span className="pbuy">{sc.buyLabel}</span>
+          </button>
+        )}
+
         {!ended && (
           <div className="livebar">
             <button type="button" className="ctabtn" onClick={openCta}>{exp.cta.label}</button>
@@ -464,7 +515,7 @@ export default function LivePlayer({ campaign }: { campaign: Campaign }) {
 
       {sheet?.kind === "form" && (
         <Sheet title={campaign.brand} onClose={() => setSheet(null)} aside={<span className="sheetsafe">🔒 Pagas al recibir</span>}>
-          <OrderForm description={campaign.product.description} slug={slug} brand={campaign.brand} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} design={exp.form} storeUrl={exp.end.storeUrl} storeLabel={exp.end.storeLabel} onDone={() => setSheet(null)} />
+          <OrderForm description={campaign.product.description} slug={slug} brand={campaign.brand} product={campaign.product.name} priceCop={campaign.product.priceCop} options={campaign.product.options} whatsapp={campaign.whatsapp} showForm={campaign.options.form} showWhatsapp={campaign.options.whatsapp} design={exp.form} images={sc.images} storeUrl={exp.end.storeUrl} storeLabel={exp.end.storeLabel} onDone={() => setSheet(null)} />
         </Sheet>
       )}
       {sheet?.kind === "notify" && (

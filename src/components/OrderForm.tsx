@@ -24,6 +24,8 @@ type Props = {
   showForm: boolean;
   showWhatsapp: boolean;
   design?: FormDesign;
+  /** Fotos del producto (vitrina de la campaña). */
+  images?: string[];
   storeUrl?: string;
   storeLabel?: string;
   /** Dentro del live: las gracias se muestran en la misma ventana y al cerrar se sigue viendo el video. */
@@ -152,7 +154,7 @@ export function ThanksCard({ data, brand, design, whatsapp, showWhatsapp, slug, 
   );
 }
 
-export default function OrderForm({ slug, brand, product, description, priceCop = 0, options = emptyOptions(), whatsapp, showForm, showWhatsapp, design = defaultForm(), storeUrl, storeLabel, onDone }: Props) {
+export default function OrderForm({ slug, brand, product, description, priceCop = 0, options = emptyOptions(), whatsapp, showForm, showWhatsapp, design = defaultForm(), images = [], storeUrl, storeLabel, onDone }: Props) {
   const choices = packChoices(options, priceCop);
   const hasPick = options.tiers.length > 0 || options.sizes.length > 0 || options.colors.length > 0;
   const [qty, setQty] = useState(1);
@@ -351,7 +353,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
         <form onSubmit={submit} noValidate>
           {(steps || U.enabled) && <Stepper steps={stepNames} at={stepAt} />}
           <header className="co-product">
-            <div className="p-img">{design.productImage ? <img src={design.productImage} alt="" /> : <Icon d={I.bag} size={26} />}</div>
+            <div className="p-img">{design.productImage || images[0] ? <img src={design.productImage || images[0]} alt="" /> : <Icon d={I.bag} size={26} />}</div>
             <div className="p-txt">
               <strong>{product}</strong>
               <span>{description || "Pago contra entrega"}</span>
@@ -361,6 +363,12 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
               <strong>{formatCop(q.totalCop)}</strong>
             </div>
           </header>
+
+          {images.length > 1 && phase === "offer" && (
+            <div className="co-gallery" aria-label={`Fotos de ${product}`}>
+              {images.map((u, i) => <img key={u} src={u} alt={`${product}, foto ${i + 1}`} loading="lazy" />)}
+            </div>
+          )}
 
           {hasPick && (
             <section className="co-block" hidden={phase !== "offer" && steps}>
@@ -473,7 +481,7 @@ export default function OrderForm({ slug, brand, product, description, priceCop 
             {stale && <button type="button" className="co-btn ghost" onClick={() => window.location.reload()}>Ver la oferta actualizada</button>}
             <button type="submit" className="co-btn" disabled={sending || stale}>
               {phase === "offer" ? (
-                <>{design.continueLabel} <span className="b-amt">{formatCop(q.totalCop)} →</span></>
+                <>{design.continueLabel.replace(/\s*[→›>]+\s*$/, "")} <span className="b-amt">{formatCop(q.totalCop)} →</span></>
               ) : sending ? (
                 <span className="spin">Enviando…</span>
               ) : (

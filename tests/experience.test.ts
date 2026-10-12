@@ -181,3 +181,21 @@ test("D-51: corazones y botón de WhatsApp — valores por defecto y número nor
   assert.ok(validateExperience({ waButton: { phone: "12345" } }).waButton);
   assert.equal(normalizeExperience({ waButton: { enabled: false, phone: "3001234567" } }).waButton.phone, "573001234567");
 });
+
+test("vitrina y oferta con cuenta regresiva (P-28): normaliza y limita", async () => {
+  const { normalizeExperience, validateExperience, flashLeft, SHOWCASE_MAX_IMAGES } = await import("../src/lib/experience.ts");
+  const e = normalizeExperience({
+    showcase: { images: ["https://a.co/1.jpg", "http://x.co/2.jpg", "javascript:alert(1)", "https://a.co/1.jpg", ...Array.from({ length: 9 }, (_, i) => `https://a.co/${i + 3}.jpg`)], compareAtCop: -5, cardAt: "7", buyLabel: "" },
+    flash: { enabled: true, minutes: 999, startAt: -3 },
+  });
+  assert.equal(e.showcase.images.length, SHOWCASE_MAX_IMAGES);
+  assert.equal(e.showcase.images[0], "https://a.co/1.jpg");
+  assert.ok(e.showcase.images.every((u) => u.startsWith("https://")));
+  assert.equal(e.showcase.compareAtCop, 0);
+  assert.equal(e.showcase.cardAt, 7);
+  assert.equal(e.showcase.buyLabel, "Comprar");
+  assert.deepEqual([e.flash.minutes, e.flash.startAt], [120, 0]);
+  assert.ok(validateExperience({ showcase: { images: ["http://x.co/a.jpg"] } }).showcase);
+  assert.equal(flashLeft(10, 0, 9 * 60_000), 60);
+  assert.equal(flashLeft(10, 0, 10 * 60_000), null);
+});
