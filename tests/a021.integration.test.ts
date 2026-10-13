@@ -88,13 +88,18 @@ const sqlAsync = (q: string) =>
 // Costura de prueba: suppress_subject espera 3 s antes de suprimir (así el pedido «hermano» entra justo en medio).
 const RESTORE = `do $$ begin
   if exists (select 1 from pg_proc where proname = 'suppress_subject_a21') then
-    drop function suppress_subject(uuid, text, text);
-    alter function suppress_subject_a21(uuid, text, text) rename to suppress_subject;
+    drop function if exists suppress_subject_affected(uuid, text, text);
+    alter function suppress_subject_a21(uuid, text, text) rename to suppress_subject_affected;
   end if;
 end $$;`;
-const SLOW = `alter function suppress_subject(uuid, text, text) rename to suppress_subject_a21;
-create function suppress_subject(p_brand uuid, p_order_code text, p_phone text) returns integer language plpgsql set search_path = public as $f$
+const SLOW = `alter function suppress_subject_affected(uuid, text, text) rename to suppress_subject_a21;
+create function suppress_subject_affected(p_brand uuid, p_order_code text, p_phone text) returns jsonb language plpgsql set search_path = public as $f$
 begin perform pg_sleep(3); return suppress_subject_a21(p_brand, p_order_code, p_phone); end $f$;`;
+
+test("A22-07: la limpieza no actúa con una URL REST que no sea la base aislada", async () => {
+  const out = execFileSync("bash", ["scripts/limpiar-base-pruebas.sh"], { env: { ...process.env, TEST_PG_CONTAINER: "live247t-pg", TEST_REST_URL: "https://supabase.example/rest" } }).toString();
+  assert.match(out, /no se toca nada/);
+});
 
 test("A21-01: un pedido del mismo titular que entra mientras se suprime también se suprime Y se le reenvía a la tienda (pedida por la tienda o a Live)", optsIso, async () => {
   const t = await setup();
@@ -131,6 +136,30 @@ test("A21-02: si hay pedidos viejos con código fuera de formato, la migración 
     select 'LV-viejo1', c.id, c.brand_id, 'x', 1000, 'Ana Real', '3001234567', 'Valle del Cauca', 'Cali', 'Calle 1', gen_random_uuid(), 'Autorizo el tratamiento de mis datos', '0123456789ab', now() from campaigns c limit 1;`;
   assert.throws(() => sql(`begin;\nalter table orders drop constraint if exists orders_code_canonico;\n${legacy}\n${mig}\nrollback;`), /fuera de formato/);
   assert.equal(sql(`select convalidated::text from pg_constraint where conname = 'orders_code_canonico'`), "true"); // nada quedó cambiado
+});
+
+test("A22-01: dos supresiones en la misma transacción solo reenvían los hermanos de su propia llamada", optsIso, async () => {
+  const t = await setup();
+  try {
+    const p1 = phone(), p2 = phone();
+    const insert = async (p: string) => {
+      const c = code();
+      await sqlAsync(`insert into orders (code, campaign_id, brand_id, product_name, price_cop, nombres, telefono, departamento, municipio, direccion, request_id, consent_text, consent_version, consent_at, store_state, store_send_after)
+        values ('${c}', '${t.c.id}', '${t.brandId}', 'Camiseta', 23000, 'Titular A', '${p}', 'Antioquia', 'Medellín', 'Calle 2', gen_random_uuid(), 'Autorizo el tratamiento de mis datos personales.', '0123456789ab', now(), 'pendiente_envio', now() + interval '1 day');`);
+      return c;
+    };
+    const a1 = { code: await insert(p1) }, a2 = { code: await insert(p1) };
+    const b1 = { code: await insert(p2) }, b2 = { code: await insert(p2) };
+    sql(`begin;
+      select suppress_direct('${t.brandId}', '${a1.code}', null);
+      update store_suppressions set state = 'fallido', last_error = 'simulado' where pedido_live = '${a1.code}';
+      select suppress_direct('${t.brandId}', '${b1.code}', null);
+      commit;`);
+    assert.equal(sql(`select count(*) from store_suppressions where pedido_live = '${a1.code}' and state = 'pendiente'`), "0", "A no se reabre");
+    assert.equal(sql(`select count(*) from store_suppressions where pedido_live = '${a2.code}' and state = 'pendiente'`), "1", "se reenvía el hermano de A");
+    assert.equal(sql(`select count(*) from store_suppressions where pedido_live = '${b1.code}' and state = 'pendiente'`), "1", "se encola el aviso del pedido pedido");
+    assert.equal(sql(`select count(*) from store_suppressions where pedido_live = '${b2.code}' and state = 'pendiente'`), "1", "se reenvía el hermano de B");
+  } finally { await t.sim.close(); }
 });
 
 test("A21-07: si la tienda pide por WhatsApp, Live suprime a ese titular y no le devuelve avisos por pedido (ella ya conoce al titular)", opts, async () => {

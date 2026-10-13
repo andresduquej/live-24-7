@@ -171,3 +171,15 @@ Meta de arranque (< 1,5 s en 4G) **no alcanzada** con el stream de prueba (segme
 - Verificado: 15 reservas en paralelo → 10; logout + reinicio del servidor → cookie vieja rechazada (panel 307, CSV 401); bloqueo de login sobrevive al reinicio. `db-local.sh check` 20/20 denegados. Pruebas 46/46.
 - YouTube: el video vertical llena la pantalla (sin franjas) en 360, 390 y 412 px.
 - Nota: `db-local.sh reset` borra las campañas de prueba; se recrean con `scratch/seed-yt.sh`.
+
+
+### 13 oct 00:30 · A-022 ronda 1
+| Pieza | Estado | Evidencia |
+|---|---|---|
+| A-022 | 🔄 ronda 2 pendiente de auditoría independiente | `auditorias/A-022/evaluacion.md`; informe r2 en `scratch/audit-a022-r2/informe.md` cuando termine |
+| Migración 25 | ✅ aplicada en live247 y live247t con respaldo previo | `20261012000025_a022.sql`; `backup-live247-a022-20261012-1918.dump` (139470 bytes) |
+| Pruebas | ✅ 185/185 serializadas; `tsc` 0 errores | `npm test` con `--test-concurrency=1`; `scratch/a022-final.log` |
+| Supabase real | ⛔ sin tablas | REST: `brands`, `orders`, `store_outbox` → PGRST205 |
+| Producción | ⏳ no movida | `produccion` sigue en `8eac23a`; autorización de Andrés queda condicionada a A-022 auditada y verde |
+
+**Nota:** una corrida concurrente dio 184/185 por HTTP 404 intermitente de PostgREST en A19-03; serializada dio 185/185. `npm test` queda serializado para esta base compartida.

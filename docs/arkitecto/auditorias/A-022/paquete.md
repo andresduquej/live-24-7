@@ -1,6 +1,6 @@
 # A-022 · Paquete de auditoría
 
-**Versión:** `main` (commit de este paquete) · **Diferencia:** `d554288..12e77c9` (solo `src`, `supabase/migrations`, `tests`, `scripts`, `package.json`) · **Nivel:** seguridad + integridad de datos (Ley 1581) + concurrencia + operación de la base real. Sesión nueva, solo lectura, sin red.
+**Versión:** `main` (commit de este paquete) · **Diferencia:** `12e77c9..WORKTREE` (solo `src`, `supabase/migrations`, `tests`, `scripts`, `package.json`) · **Nivel:** seguridad + integridad de datos (Ley 1581) + concurrencia + operación de la base real. Sesión nueva, solo lectura, sin red.
 
 ## Alcance
 | Parte | Archivos principales |
@@ -32,3 +32,7 @@
 ## Limitaciones
 - Sin ejecución, red, tienda real ni Supabase real, que sigue vacío.
 - La costura de A21-01 renombra `suppress_subject` en la base aislada durante unos 10 s y la restaura al terminar.
+
+## Ronda 2
+
+Incluye migración 25, protección de la auxiliar, limpieza de pruebas con identidad local, serialización de `npm test` y regresiones A21/A22.
